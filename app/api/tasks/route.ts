@@ -41,6 +41,15 @@ export async function POST(request: Request) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const missing: string[] = [];
+  if (!url) missing.push("NEXT_PUBLIC_SUPABASE_URL");
+  if (!key) missing.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
+
+  if (missing.length > 0) {
+    if (process.env.NODE_ENV !== "production") {
+      console.error("[supabase] Configuração ausente:", missing);
+    }
+  }
   if (!url || !key) return Response.json({ error: "API de tarefas indisponível." }, { status: 503 });
 
   const supabase = createClient(url, key, { accessToken: async () => token });
