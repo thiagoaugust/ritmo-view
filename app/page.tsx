@@ -1,0 +1,1201 @@
+"use client";
+
+import { createClient, type Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "./agenda.mjs";
+import { groupCategoryReport, type ReportTask } from "./category-report.mjs";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const supabase = url && key ? createClient(url, key) : null;
+
+type Task = {
+  id: string;
+  title: string;
+  priority: number | null;
+  scheduled_on: string | null;
+  scheduled_time: string | null;
+  project_id: string | null;
+  category_id: string | null;
+  status: "open" | "completed" | "canceled";
+  version: number;
+};
+type Category = { id: string; name: string; in_use: boolean };
+type Project = {
+  id: string;
+  title: string;
+  category_id: string;
+  expected_on: string | null;
+  status: "not_started" | "in_progress" | "completed" | "canceled";
+};
+type Score = {
+  task_id: string;
+  title: string;
+  kind: "refined" | "completed";
+  half_points: number;
+  early: boolean;
+};
+type PeriodScore = Pick<Score, "task_id" | "kind" | "half_points"> & {
+  day: string;
+  tasks: { priority: number } | null;
+};
+type Snapshot = {
+  today: string; tasks: Task[]; scores: Score[]; categories: Category[]; projects: Project[];
+  history_project_id: string | null; project_history: Task[];
+};
+type CachedPeriodScores = { scores: PeriodScore[]; revision: string; expiresAt: number };
+type PeriodScoreCache = Map<string, CachedPeriodScores>;
+type Mutation = {
+  action: "create" | "edit" | "reschedule" | "complete" | "cancel" | "categorize";
+  task_id: string;
+  expected_version?: number;
+  task_title?: string;
+  task_priority?: number;
+  task_date?: string | null;
+  task_time?: string | null;
+  task_project_id?: string;
+  task_category_id?: string | null;
+};
+type Editor = { mode: "new" } | { mode: "edit" | "reschedule" | "categorize"; task: Task };
+type Milestone = { id: string; title: string; occurred_on: string; sentiment: "good" | "bad" };
+type MilestoneDetail = Milestone & { description: string | null; version: number };
+
+const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
+const shortDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
+const weekDay = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+const monthName = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+const snapshotRefreshInterval = 60_000;
+const periodCacheLifetime = 120_000;
+const views = {
+  inbox: { label: "Entrada", icon: "▤" },
+  today: { label: "Hoje", icon: "◷" },
+  week: { label: "Semana", icon: "▥" },
+  month: { label: "Mês", icon: "▦" },
+  year: { label: "Ano", icon: "▧" },
+  projects: { label: "Projetos", icon: "▱" },
+  categories: { label: "Categorias", icon: "◇" },
+  reports: { label: "Relatórios", icon: "▩" },
+};
+type View = keyof typeof views;
+const periodTotalLabels = { week: "Total da semana", month: "Total do mês", year: "Total do ano" };
+const projectStatuses = { not_started: "Não iniciado", in_progress: "Em andamento", completed: "Concluído", canceled: "Cancelado" };
+const milestoneSentiments = { good: "Bom", bad: "Ruim" };
+
+function isActiveProject(project: Project) {
+  return project.status === "not_started" || project.status === "in_progress";
+}
+
+function capitalizeTitle(title: string) {
+  return title.replace(/\p{L}/u, (letter) => letter.toLocaleUpperCase("pt-BR"));
+}
+
+function Brand() {
+  return <div className="brand"><span className="brand-mark" aria-hidden="true">✓</span>ritmo<span className="brand-dot">.</span></div>;
+}
+
+function Modal({ title, close, children, busy = false }: {
+  title: string; close: () => void; children: ReactNode; busy?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(event) => {
+      event.preventDefault();
+      if (!busy) close();
+    }}>
+      <div className="dialog-heading">
+        <h2 id={titleId}>{title}</h2>
+        <button className="icon-button" onClick={close} disabled={busy} aria-label="Fechar">×</button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+function Login() {
+  const [register, setRegister] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || busy) return;
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email")).trim();
+    const password = String(form.get("password"));
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const response = register
+        ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (response.error) {
+        setError(register ? "Não foi possível criar a conta. Confira os dados e tente novamente." : "Não foi possível entrar. Confira o e-mail e a senha.");
+      } else if (register && !response.data.session) {
+        setMessage("Confira seu e-mail para confirmar a conta.");
+      }
+    } catch {
+      setError("A conexão falhou. Tente novamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login">
+      <div className="login-card">
+        <Brand />
+        <h1>{register ? "Crie sua conta" : "Entre no Ritmo"}</h1>
+        {!supabase ? <p>Configure a URL e a chave pública do Supabase em .env.local para entrar.</p> :
+          <form onSubmit={submit}>
+            <label>E-mail<input name="email" type="email" autoComplete="email" required /></label>
+            <label>Senha<input name="password" type="password" minLength={register ? 6 : undefined} autoComplete={register ? "new-password" : "current-password"} required /></label>
+            {error && <p role="alert" className="error">{error}</p>}
+            {message && <p role="status">{message}</p>}
+            <button className="primary" disabled={busy}>{register ? "Criar conta" : "Entrar"}</button>
+            <button className="text-button" type="button" disabled={busy} onClick={() => {
+              setRegister(!register); setError(""); setMessage("");
+            }}>{register ? "Já tenho uma conta" : "Criar uma conta"}</button>
+          </form>}
+      </div>
+    </main>
+  );
+}
+
+function CategorySelect({ categories, value, required }: { categories: Category[]; value?: string | null; required?: boolean }) {
+  return <label>Categoria<select name="category" defaultValue={value ?? ""} required={required}>
+    <option value="" disabled={required}>{required ? "Selecione uma categoria" : "Sem categoria"}</option>
+    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+  </select></label>;
+}
+
+function TaskEditor({ editor, categories, today, defaultDate, busy, error, close, save }: {
+  editor: Editor; today: string; defaultDate: string; busy: boolean; error: string;
+  categories: Category[];
+  close: () => void; save: (mutation: Mutation) => Promise<boolean>;
+}) {
+  const { mode } = editor;
+  const task = mode === "new" ? undefined : editor.task;
+  const taskId = useRef<string | null>(null);
+  const [date, setDate] = useState(mode === "reschedule" ? today : task?.scheduled_on ?? defaultDate);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (mode === "categorize") {
+      void save({ action: mode, task_id: editor.task.id, expected_version: editor.task.version,
+        task_category_id: String(form.get("category") ?? "") || null });
+      return;
+    }
+    const enteredTitle = String(form.get("title") ?? "").trim();
+    const taskTitle = mode === "new" ? capitalizeTitle(enteredTitle) : enteredTitle;
+    taskId.current ??= task?.id ?? crypto.randomUUID();
+    void save({
+      action: mode === "new" ? "create" : mode,
+      task_id: taskId.current,
+      expected_version: task?.version,
+      task_title: mode === "reschedule" ? undefined : taskTitle,
+      task_priority: mode === "reschedule" ? undefined : Number(form.get("priority") ?? 4),
+      task_date: date || null,
+      task_time: date ? String(form.get("time") ?? "") || null : null,
+    });
+  }
+
+  const title = mode === "new" ? "Nova tarefa" : mode === "reschedule" ? "Reagendar tarefa"
+    : mode === "categorize" ? "Categoria da tarefa" : task?.scheduled_on ? "Editar tarefa" : "Refinar tarefa";
+  return (
+    <Modal title={title} close={close} busy={busy}>
+      <form onSubmit={submit}>
+        {mode === "reschedule" || mode === "categorize" ? <p>{task?.title}</p> : <label>Título<input name="title" defaultValue={task?.title} maxLength={160} pattern=".*\S.*" required
+          // Let showModal focus the input once the dialog is open.
+          ref={(input) => input?.setAttribute("autofocus", "")} /></label>}
+        {mode === "categorize" && <CategorySelect categories={categories} value={task?.category_id} />}
+        {mode !== "categorize" && <div className="form-row">
+          <label>Data<input aria-label="Data" type="date" min={today} max={lastDate} value={date} onChange={(event) => setDate(event.target.value)} required={Boolean(task)} /></label>
+          <label>Horário<input name="time" type="time" defaultValue={task?.scheduled_time?.slice(0, 5)} disabled={!date} /></label>
+        </div>}
+        {mode !== "reschedule" && mode !== "categorize" && task?.priority !== 0 && <label>Prioridade<select name="priority" defaultValue={task?.priority ?? (task?.project_id ? "" : 4)} required>
+          {task?.project_id && task.priority === null && <option value="" disabled>Escolha a prioridade</option>}
+          <option value="1">P1 · Alta</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4 · Baixa</option>
+        </select></label>}
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="dialog-actions"><button className="secondary" type="button" onClick={close} disabled={busy}>Voltar</button>
+          <button className="primary" disabled={busy}>{mode === "reschedule" ? "Reagendar como P0" : "Salvar tarefa"}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+function CatalogEditor({ kind, categories, defaultCategoryId, busy, error, close, save }: {
+  kind: "project" | "category"; categories: Category[]; defaultCategoryId?: string; busy: boolean; error: string;
+  close: () => void; save: (id: string, name: string, category: string, expected: string) => void;
+}) {
+  const id = useRef<string | null>(null);
+  const project = kind === "project";
+  return <Modal title={project ? "Novo projeto" : "Nova categoria"} close={close} busy={busy}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      id.current ??= crypto.randomUUID();
+      save(id.current, String(form.get("name") ?? "").trim(), String(form.get("category") ?? ""), String(form.get("expected") ?? ""));
+    }}>
+      <label>{project ? "Título" : "Nome"}<input name="name" maxLength={160} pattern=".*\S.*" required
+        ref={(input) => input?.setAttribute("autofocus", "")} /></label>
+      {project && <>
+        <CategorySelect categories={categories} value={defaultCategoryId} required />
+        <label>Previsão de conclusão (opcional)<input type="date" name="expected" min={firstDate} max={lastDate} /></label>
+      </>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button className="secondary" type="button" onClick={close} disabled={busy}>Voltar</button>
+        <button className="primary" disabled={busy}>{project ? "Salvar projeto" : "Salvar categoria"}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+async function readPeriodScores(start: string, end: string, signal: AbortSignal) {
+  const scores: PeriodScore[] = [];
+  let cursor: PeriodScore | undefined;
+
+  for (;;) {
+    const query = supabase!.from("score_events")
+      .select("task_id,kind,day,half_points,tasks(priority)", { count: "exact" })
+      .gte("day", start).lte("day", end)
+      .order("task_id").order("kind").limit(500).abortSignal(signal);
+    if (cursor) {
+      query.or(`task_id.gt.${cursor.task_id},and(task_id.eq.${cursor.task_id},kind.gt.${cursor.kind})`);
+    }
+
+    const { data, count, error } = await query.overrideTypes<PeriodScore[], { merge: false }>();
+    if (error) throw new Error(error.message);
+    scores.push(...data);
+    if (!data.length || (count !== null && data.length >= count)) return scores;
+    cursor = data[data.length - 1];
+  }
+}
+
+function restorePeriodCache(storageKey: string): PeriodScoreCache {
+  try {
+    const entries = JSON.parse(window.sessionStorage.getItem(storageKey) ?? "[]") as [string, CachedPeriodScores][];
+    const now = Date.now();
+    const fresh = entries.filter(([key, entry]) =>
+      typeof key === "string" && Number.isFinite(entry?.expiresAt) &&
+      entry.expiresAt > now && entry.expiresAt <= now + periodCacheLifetime &&
+      typeof entry.revision === "string" && Array.isArray(entry.scores) && entry.scores.every((score) =>
+        score && typeof score.day === "string" && Number.isInteger(score.half_points) && score.half_points > 0 &&
+        (score.kind === "completed" || score.kind === "refined") &&
+        (score.tasks === null || (Number.isInteger(score.tasks?.priority) && score.tasks.priority >= 0 && score.tasks.priority <= 4))
+      ),
+    );
+    return new Map(fresh);
+  } catch {
+    return new Map();
+  }
+}
+
+function CompletionReport({ period, start, end, today, scores }: {
+  period: "week" | "month" | "year"; start: string; end: string; today: string; scores: PeriodScore[];
+}) {
+  const weekly = period === "week";
+  const monthly = period === "month";
+  const current = weekly ? today : today.slice(0, 7);
+
+  function row(label: string, events: PeriodScore[], variant?: "total" | "current") {
+    const { halfPoints, completed, priorities } = scoreTotals(events);
+    return <tr key={label} className={variant && `completion-${variant}`}>
+      <th scope="row" aria-current={variant === "current" ? "date" : undefined}>{label}</th>
+      <td>{points.format(halfPoints / 2)}</td><td>{completed}</td>
+      {priorities.map((count, priority) => <td key={priority}>{count}</td>)}
+    </tr>;
+  }
+
+  return <div className="completion-report" role="region" aria-label={weekly ? "Resumo semanal" : monthly ? "Resumo mensal" : "Resumo anual"} tabIndex={0}>
+    <table className="priority-counts completion-counts">
+      <caption className="sr-only">Pontos e tarefas concluídas por {weekly ? "dia" : monthly ? "semana de segunda a domingo no mês" : "mês"}</caption>
+      <thead><tr>
+        <th scope="col">{weekly ? "Dia" : monthly ? "Semana" : "Mês"}</th><th scope="col">Pontos</th><th scope="col">Concluídas</th>
+        {[0, 1, 2, 3, 4].map((priority) => <th scope="col" key={priority}>
+          <span className={"priority priority-" + priority}>P{priority}</span>
+        </th>)}
+      </tr></thead>
+      <tbody>
+        {row(periodTotalLabels[period], scores, "total")}
+        {monthly ? reportWeeks(start, end).map((week) => row(
+          `${shortDate.format(asDate(week.start))} a ${shortDate.format(asDate(week.end))}`,
+          scores.filter((score) => score.day >= week.start && score.day <= week.end)))
+          : (weekly ? reportDays(start, end) : reportMonths(start.slice(0, 4), today)).map((date) => row(
+            weekly ? weekDay.format(asDate(date)) : monthName.format(asDate(date + "-01")),
+            scores.filter((score) => score.day.startsWith(date)), date === current ? "current" : undefined))}
+      </tbody>
+    </table>
+  </div>;
+}
+
+function PeriodTotals({ halfPoints, completed }: { halfPoints: number; completed: number }) {
+  const total = points.format(halfPoints / 2);
+  return <div className="period-totals">
+    <p><strong>{total}</strong> {total === "1" ? "ponto" : "pontos"}</p>
+    <p><strong>{completed}</strong> {completed === 1 ? "tarefa concluída" : "tarefas concluídas"}</p>
+  </div>;
+}
+
+function PeriodSummary({ period, start, end, snapshot, cache, storageKey }: {
+  period: "week" | "month" | "year"; start: string; end: string; snapshot: Snapshot;
+  cache: PeriodScoreCache; storageKey: string;
+}) {
+  const [result, setResult] = useState<PeriodScore[] | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { today, tasks, scores } = snapshot;
+  const cacheKey = `${start}/${end}`;
+  const revision = start <= today && today <= end
+    ? `${today}:${JSON.stringify(scores.map(({ task_id, kind, half_points }) => [task_id, kind, half_points]))}` : "";
+
+  useEffect(() => {
+    const cached = cache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now() && cached.revision === revision) {
+      setResult(cached.scores);
+      return;
+    }
+
+    const controller = new AbortController();
+    void readPeriodScores(start, end, controller.signal).then((scores) => {
+      if (controller.signal.aborted) return;
+
+      const now = Date.now();
+      for (const [key, entry] of cache) {
+        if (entry.expiresAt <= now) cache.delete(key);
+      }
+      cache.set(cacheKey, { scores, revision, expiresAt: now + periodCacheLifetime });
+      try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify([...cache]));
+      } catch {
+        // The in-memory cache is still available if browser storage fails.
+      }
+      setResult(scores);
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult("error");
+    });
+    return () => controller.abort();
+  }, [start, end, tasks, cache, cacheKey, revision, storageKey, attempt]);
+
+  if (!result) return <p className="period-summary" role="status">Carregando resumo do período…</p>;
+  if (result === "error") return <p className="load-error" role="alert">Não foi possível carregar o resumo do período. <button className="text-button" onClick={() => {
+    setResult(null);
+    setAttempt((current) => current + 1);
+  }}>Tentar novamente</button></p>;
+  const totals = scoreTotals(result);
+  return <>
+    <section className="period-summary" aria-labelledby="period-summary-title">
+      <h2 id="period-summary-title">{periodTotalLabels[period]}</h2>
+      <PeriodTotals halfPoints={totals.halfPoints} completed={totals.completed} />
+    </section>
+    <CompletionReport period={period} start={start} end={end} today={today} scores={result} />
+  </>;
+}
+
+async function readCompletedTasks(signal: AbortSignal) {
+  const tasks: ReportTask[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const query = supabase!.from("tasks").select("id,title,project_id,category_id,score_events(day)")
+      .eq("status", "completed").eq("score_events.kind", "completed")
+      .order("id").limit(500).abortSignal(signal);
+    if (cursor) query.gt("id", cursor);
+
+    const { data, error } = await query.overrideTypes<ReportTask[], { merge: false }>();
+    if (error) throw new Error(error.message);
+    if (!data.length) return tasks;
+    tasks.push(...data);
+    cursor = data[data.length - 1].id;
+  }
+}
+
+function CategoryReport({ snapshot, openProject, confirmDelete, busy }: {
+  snapshot: Snapshot; openProject: (id: string) => void; confirmDelete: (task: Pick<Task, "id" | "title">) => void; busy: boolean;
+}) {
+  const [result, setResult] = useState<ReportTask[] | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readCompletedTasks(controller.signal).then((tasks) => {
+      if (!controller.signal.aborted) setResult(tasks);
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult("error");
+    });
+    return () => controller.abort();
+  }, [snapshot, attempt]);
+
+  if (!result) return <p role="status">Carregando relatório por categoria…</p>;
+  if (result === "error") return <p className="load-error" role="alert">Não foi possível carregar o relatório. <button className="text-button" onClick={() => {
+    setResult(null);
+    setAttempt((current) => current + 1);
+  }}>Tentar novamente</button></p>;
+
+  const groups = groupCategoryReport(snapshot.categories ?? [], snapshot.projects ?? [], result);
+  const projectCount = groups.reduce((total, group) => total + group.projects.length, 0);
+  return <>
+    <div className="period-totals">
+      <p><strong>{points.format(result.length)}</strong> {result.length === 1 ? "tarefa concluída" : "tarefas concluídas"}</p>
+      <p><strong>{points.format(projectCount)}</strong> {projectCount === 1 ? "projeto concluído" : "projetos concluídos"}</p>
+    </div>
+    {groups.length === 0 ? <p className="empty">Nenhuma tarefa ou projeto concluído.</p> :
+      <div className="category-report">
+        {groups.map((group) => <details className="category-report-group" key={group.id ?? "uncategorized"}>
+          <summary>
+            <strong>{group.name}</strong>
+            <span className="category-report-counts">
+              <span>{points.format(group.tasks.length)} {group.tasks.length === 1 ? "tarefa" : "tarefas"}</span>
+              <span>{points.format(group.projects.length)} {group.projects.length === 1 ? "projeto" : "projetos"}</span>
+            </span>
+          </summary>
+          <div className="category-report-details">
+            <div>
+              <h2>Tarefas concluídas</h2>
+              {group.tasks.length ? <ul className="score-list">{group.tasks.map((task) => <li key={task.id}>
+                <span>{task.title}{task.projectTitle && <small>{task.projectTitle}</small>}</span>
+                <div className="task-actions">
+                  {task.completedOn && <time dateTime={task.completedOn}>{shortDate.format(asDate(task.completedOn))}</time>}
+                  <button type="button" className="text-button danger" disabled={busy} aria-label={"Excluir tarefa concluída: " + task.title}
+                    onClick={() => confirmDelete(task)}>Excluir</button>
+                </div>
+              </li>)}</ul> : <p className="report-empty">Nenhuma tarefa concluída.</p>}
+            </div>
+            <div>
+              <h2>Projetos concluídos</h2>
+              {group.projects.length ? <ul className="score-list">{group.projects.map((project) => <li key={project.id}>
+                <button className="text-button project-link" onClick={() => openProject(project.id)}>{project.title}</button>
+              </li>)}</ul> : <p className="report-empty">Nenhum projeto concluído.</p>}
+            </div>
+          </div>
+        </details>)}
+      </div>}
+  </>;
+}
+
+function MilestoneSentiment({ sentiment }: { sentiment: Milestone["sentiment"] }) {
+  return <span className={"milestone-sentiment milestone-" + sentiment}>
+    <span aria-hidden="true">{sentiment === "good" ? "🙂" : "🙁"}</span>{milestoneSentiments[sentiment]}
+  </span>;
+}
+
+function MilestoneEditor({ record, defaultDate, today, close, saved }: {
+  record: Milestone | null; defaultDate: string; today: string; close: () => void; saved: (message: string) => void;
+}) {
+  const [id] = useState(() => record?.id ?? crypto.randomUUID());
+  const [mode, setMode] = useState<"view" | "edit" | "delete">(record ? "view" : "edit");
+  const [detail, setDetail] = useState<MilestoneDetail | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const existingId = record?.id;
+
+  useEffect(() => {
+    if (!existingId) return;
+    const controller = new AbortController();
+    void (async () => {
+      const response = await supabase!.from("milestones").select("id,title,occurred_on,sentiment,description,version")
+        .eq("id", existingId).abortSignal(controller.signal).maybeSingle().overrideTypes<MilestoneDetail, { merge: false }>();
+      if (controller.signal.aborted) return;
+      if (response.error) setError("Não foi possível abrir o registro. Tente novamente.");
+      else if (!response.data) setError("Este registro não está mais disponível.");
+      else setDetail(response.data);
+    })();
+    return () => controller.abort();
+  }, [existingId]);
+
+  function changeMode(next: typeof mode) {
+    setError("");
+    setMode(next);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (writing.current) return;
+    const form = new FormData(event.currentTarget);
+    const table = supabase!.from("milestones");
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      let response;
+      let message = "Registro excluído.";
+      if (mode === "delete" && detail) {
+        response = await table.delete().eq("id", id).eq("version", detail.version).select("id").maybeSingle();
+      } else {
+        const values = {
+          title: String(form.get("title")).trim(),
+          occurred_on: String(form.get("occurred_on")),
+          sentiment: String(form.get("sentiment")),
+          description: String(form.get("description")).trim() || null,
+        };
+        response = detail
+          ? await table.update({ ...values, version: detail.version + 1 }).eq("id", id).eq("version", detail.version).select("id").maybeSingle()
+          : await table.upsert({ id, ...values }, { onConflict: "user_id,id", ignoreDuplicates: true });
+        message = `Registro salvo em ${values.occurred_on.slice(0, 4)}.`;
+      }
+
+      if (response.error) setError("Não foi possível salvar a alteração. Tente novamente.");
+      else if (detail && !response.data) setError("Este registro mudou. Feche a janela e abra o registro novamente.");
+      else saved(message);
+    } catch {
+      setError("A conexão falhou. Tente novamente.");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  const heading = mode === "delete" ? "Excluir registro?" : mode === "edit"
+    ? (record ? "Editar marco ou feito" : "Novo marco ou feito") : (detail?.title ?? record?.title ?? "Marco ou feito");
+
+  return <Modal title={heading} close={close} busy={busy}>
+    {error && <p className="error" role="alert">{error}</p>}
+    {mode === "view" && (detail ? <>
+      <p className="task-details"><time dateTime={detail.occurred_on}>{shortDate.format(asDate(detail.occurred_on))}</time>
+        <MilestoneSentiment sentiment={detail.sentiment} /></p>
+      {detail.description && <p className="milestone-description">{detail.description}</p>}
+      <div className="dialog-actions">
+        <button className="text-button danger" onClick={() => changeMode("delete")}>Excluir</button>
+        <button className="primary" onClick={() => changeMode("edit")}>Editar</button>
+      </div>
+    </> : !error && <p role="status">Carregando registro…</p>)}
+    {mode === "edit" && <form onSubmit={submit}>
+      <label>Título<input name="title" required maxLength={160} pattern=".*\S.*" defaultValue={detail?.title} disabled={busy} autoFocus /></label>
+      <div className="form-row">
+        <label>Data do acontecimento<input name="occurred_on" type="date" min={firstDate} max={today}
+          required defaultValue={detail?.occurred_on ?? defaultDate} disabled={busy} /></label>
+        <label>Classificação<select name="sentiment" required defaultValue={detail?.sentiment ?? ""} disabled={busy}>
+          <option value="" disabled>Selecione</option>
+          <option value="good">Bom</option>
+          <option value="bad">Ruim</option>
+        </select></label>
+      </div>
+      <label>Descrição (opcional)<textarea name="description" rows={5} defaultValue={detail?.description ?? ""} disabled={busy} /></label>
+      <div className="dialog-actions">
+        <button className="secondary" type="button" disabled={busy} onClick={record ? () => changeMode("view") : close}>Voltar</button>
+        <button className="primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button>
+      </div>
+    </form>}
+    {mode === "delete" && <form onSubmit={submit}>
+      <p>Confirme a exclusão de “{detail?.title}”.</p>
+      <div className="dialog-actions">
+        <button className="secondary" type="button" disabled={busy} onClick={() => changeMode("view")}>Voltar</button>
+        <button className="danger-button" disabled={busy}>{busy ? "Excluindo…" : "Excluir registro"}</button>
+      </div>
+    </form>}
+  </Modal>;
+}
+
+function MilestoneSection({ start, end, today }: { start: string; end: string; today: string }) {
+  const headingId = useId();
+  const newButton = useRef<HTMLButtonElement>(null);
+  const [records, setRecords] = useState<Milestone[] | null>(null);
+  const [selection, setSelection] = useState<Milestone | "new" | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      const response = await supabase!.rpc("ritmo_milestones", { start_on: start, end_on: end }).abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
+      if (response.error) setLoadError(true);
+      else setRecords(response.data as Milestone[]);
+    })();
+    return () => controller.abort();
+  }, [start, end, revision]);
+
+  function refresh() {
+    setRecords(null);
+    setLoadError(false);
+    setRevision((current) => current + 1);
+  }
+
+  const good = records?.filter((record) => record.sentiment === "good").length ?? 0;
+  return <section className="section" aria-labelledby={headingId}>
+    <div className="section-heading milestones-heading">
+      <h2 id={headingId}>Marcos e feitos</h2>
+      <button ref={newButton} className="primary" onClick={() => { setNotice(""); setSelection("new"); }}>Novo marco ou feito</button>
+    </div>
+    <p className={notice ? "notice" : "sr-only"} role="status">{notice}</p>
+    {loadError ? <p className="load-error" role="alert">Não foi possível carregar os registros do ano.
+      <button className="text-button" onClick={refresh}>Tentar novamente</button>
+    </p> : !records ? <p role="status">Carregando marcos e feitos…</p> : <>
+      <p className="period-totals"><span>Feitos bons <strong>{good}</strong></span>
+        <span>Feitos ruins <strong>{records.length - good}</strong></span></p>
+      {records.length ? <ul className="tasks">{records.map((record) => <li className="task" key={record.id}>
+        <button className="text-button project-link" onClick={() => { setNotice(""); setSelection(record); }}>
+          {record.title}<span className="task-details"><time dateTime={record.occurred_on}>{shortDate.format(asDate(record.occurred_on))}</time>
+            <MilestoneSentiment sentiment={record.sentiment} /></span>
+        </button>
+      </li>)}</ul> : <p className="empty">Nenhum marco ou feito neste ano.</p>}
+    </>}
+    {selection && <MilestoneEditor record={selection === "new" ? null : selection} defaultDate={today <= end ? today : ""}
+      today={today} close={() => setSelection(null)} saved={(message) => {
+        setSelection(null);
+        setNotice(message);
+        refresh();
+        requestAnimationFrame(() => newButton.current?.focus());
+      }} />}
+  </section>;
+}
+
+function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
+  categories: Category[]; projects: Project[]; busy: boolean; openProject: (id: string) => void; newProject: (categoryId: string) => void;
+}) {
+  const projectsByCategory = new Map(categories.map(({ id, name }) => [id, { id, name, items: [] as Project[] }]));
+  for (const project of projects) {
+    projectsByCategory.get(project.category_id)?.items.push(project);
+  }
+  const groups = [...projectsByCategory.values()].filter(({ items }) => items.length > 0)
+    .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
+  if (!groups.length) return <p className="empty">Nenhum projeto cadastrado.</p>;
+
+  return <div className="project-grid">
+    {groups.map(({ id, name, items }) => {
+      items.sort((first, second) => first.title.localeCompare(second.title, "pt-BR"));
+      return <section className="project-category" key={id} aria-label={name}>
+        <header className="project-category-heading">
+          <h2>{name}</h2>
+          <button type="button" className="icon-button" disabled={busy} aria-label={"Novo projeto em " + name}
+            onClick={() => newProject(id)}>+</button>
+        </header>
+        {[
+          { status: "in_progress", title: "Em andamento" },
+          { status: "not_started", title: "Não iniciados" },
+          { status: "completed", title: "Concluídos" },
+          { status: "canceled", title: "Cancelados" },
+        ].map(({ status, title }) => {
+          const matching = items.filter((project) => project.status === status);
+          return matching.length > 0 && <section key={status} aria-label={title}>
+            <h3>{title}</h3>
+            <ul className="tasks">
+              {matching.map((project) => <li className="task" key={project.id} data-project-status={project.status}>
+                <button className="text-button project-link" disabled={busy} onClick={() => openProject(project.id)}>
+                  {project.title}
+                  {project.expected_on && <span className="task-details">
+                    <time dateTime={project.expected_on}>Previsão {shortDate.format(asDate(project.expected_on))}</time>
+                  </span>}
+                </button>
+              </li>)}
+            </ul>
+          </section>;
+        })}
+      </section>;
+    })}
+  </div>;
+}
+
+function Workspace({ email, userId }: { email: string; userId: string }) {
+  const periodCacheKey = `ritmo:period-scores:v1:${userId}`;
+  const [data, setData] = useState<Snapshot | null>(null);
+  const [periodCache, setPeriodCache] = useState(() => restorePeriodCache(periodCacheKey));
+  const [view, setView] = useState<View>("today");
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [agendaDate, setAgendaDate] = useState<string | null>(null);
+  const currentPeriodButton = useRef<HTMLButtonElement>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [cancel, setCancel] = useState<Task | null>(null);
+  const [deleteCompletedTask, setDeleteCompletedTask] = useState<Pick<Task, "id" | "title"> | null>(null);
+  const [deleteCategory, setDeleteCategory] = useState<Category | null>(null);
+  const [panel, setPanel] = useState<"score" | "date" | "import" | "project" | "category" | "cancel-project" | "delete-project" | null>(null);
+  const [defaultProjectCategoryId, setDefaultProjectCategoryId] = useState<string>();
+  const [selectedDate, setSelectedDate] = useState("");
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; visible?: boolean } | null>(null);
+  const request = useRef(0);
+  const lastSnapshotRequest = useRef(0);
+  const writing = useRef(false);
+  const quickTaskInput = useRef<HTMLInputElement>(null);
+  const pendingQuickTask = useRef<{ id: string; title: string; date: string | null; projectId?: string } | null>(null);
+
+  const refresh = useCallback(async () => {
+    const current = ++request.current;
+    lastSnapshotRequest.current = Date.now();
+    const response = await supabase!.rpc("ritmo_snapshot", projectId ? { selected_project_id: projectId } : undefined);
+    if (current !== request.current) return;
+    if (response.error) {
+      lastSnapshotRequest.current = 0;
+      setLoadError("Não foi possível atualizar as tarefas.");
+    } else {
+      setData(response.data as Snapshot);
+      setLoadError("");
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && !writing.current &&
+          Date.now() - lastSnapshotRequest.current >= snapshotRefreshInterval) void refresh();
+    };
+    void refresh();
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(onVisible, snapshotRefreshInterval);
+    return () => {
+      ++request.current;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh]);
+
+  async function write(operation: () => PromiseLike<{ error: { code: string; message: string } | null }>, message: string) {
+    if (writing.current) return false;
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    setNotice(null);
+    try {
+      const response = await operation();
+      if (response.error) {
+        setError(response.error.code === "P0001" ? response.error.message : "Não foi possível salvar. Tente novamente.");
+        await refresh();
+        return false;
+      }
+      await refresh();
+      setNotice({ text: message });
+      return true;
+    } catch {
+      setError("A conexão falhou. Tente novamente.");
+      return false;
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function mutate(mutation: Mutation) {
+    const message = mutation.action === "complete" ? "Tarefa concluída." : mutation.action === "cancel" ? "Tarefa cancelada." : "Tarefa salva.";
+    const saved = await write(() => supabase!.rpc("ritmo_task", mutation), message);
+    if (saved) { setEditor(null); setCancel(null); }
+    return saved;
+  }
+
+  async function saveCatalog(kind: "project" | "category", id: string, name: string, category: string, expected: string) {
+    const saved = kind === "project"
+      ? await write(() => supabase!.rpc("ritmo_create_project", {
+        project_id: id, project_title: name, project_category_id: category, project_expected_on: expected || null,
+      }), "Projeto cadastrado.")
+      : await write(() => supabase!.rpc("ritmo_category", {
+        action: "create", category_id: id, category_name: name,
+      }), "Categoria cadastrada.");
+    if (saved) setPanel(null);
+  }
+
+  function clearPeriodCache() {
+    setPeriodCache(new Map());
+    try {
+      window.sessionStorage.removeItem(periodCacheKey);
+    } catch {
+      // The in-memory cache is reset even if browser storage fails.
+    }
+  }
+
+  async function importTasks(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (writing.current) return;
+    const file = new FormData(event.currentTarget).get("tasks");
+    if (!(file instanceof File) || !file.name) return;
+    setNotice(null);
+    if (file.size > 256 * 1024) {
+      setError("O arquivo excede o limite de 256 KiB.");
+      return;
+    }
+
+    writing.current = true;
+    setBusy(true);
+    setError("");
+    let imported = false;
+    try {
+      const { data: { session } } = await supabase!.auth.getSession();
+      if (!session) {
+        setError("Entre na sua conta para importar tarefas.");
+        return;
+      }
+      const response = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: file,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "Não foi possível importar as tarefas.");
+        return;
+      }
+
+      const count = result.ids.length;
+      imported = true;
+      clearPeriodCache();
+      setPanel(null);
+      setNotice({ text: `Importação concluída para ${count === 1 ? "1 tarefa" : `${count} tarefas`}.`, visible: true });
+      await refresh();
+    } catch {
+      if (imported) setLoadError("Não foi possível atualizar as tarefas.");
+      else setError("Não foi possível confirmar a importação. Confira suas tarefas antes de reenviar o arquivo.");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  const openEditor = useCallback((value: Editor) => { setError(""); setEditor(value); }, []);
+  const projects = data?.projects ?? [];
+  const selectedProject = projects.find((project) => project.id === projectId);
+  const quickProjectId = selectedProject && isActiveProject(selectedProject) ? selectedProject.id : undefined;
+  const deletingProject = panel === "delete-project";
+  const confirmingProject = deletingProject || panel === "cancel-project";
+  const annual = view === "year";
+  const taskView = view !== "projects" && view !== "categories" && view !== "reports";
+  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !cancel && !deleteCompletedTask && !panel);
+  const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
+
+  async function addTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canCreate || writing.current || !data) return;
+    const form = event.currentTarget;
+    const title = capitalizeTitle(String(new FormData(form).get("title") ?? "").trim());
+    if (!title) return;
+    const date = view === "today" ? data.today : null;
+    const previous = pendingQuickTask.current;
+    const task = previous?.title === title && previous.date === date && previous.projectId === quickProjectId
+      ? previous : { id: crypto.randomUUID(), title, date, projectId: quickProjectId };
+    pendingQuickTask.current = task;
+
+    if (await mutate({
+      action: "create", task_id: task.id, task_title: title, task_date: date,
+      task_project_id: quickProjectId, task_priority: quickProjectId ? undefined : 4,
+    })) {
+      pendingQuickTask.current = null;
+      form.reset();
+    }
+  }
+
+  useEffect(() => {
+    if (!canCreate) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.key !== "Enter" ||
+        !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+      event.preventDefault();
+      if (quickAdd) quickTaskInput.current?.focus();
+      else openEditor({ mode: "new" });
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canCreate, openEditor, quickAdd]);
+
+  function navigate(next: View) { setView(next); setAgendaDate(null); setProjectId(null); setError(""); }
+  function openProject(id: string) { navigate("projects"); setProjectId(id); }
+  function openNewProject(categoryId?: string) {
+    setError("");
+    setDefaultProjectCategoryId(categoryId);
+    setPanel("project");
+  }
+  function closeModal() { setError(""); setEditor(null); setCancel(null); setPanel(null); setDeleteCategory(null); setDeleteCompletedTask(null); }
+  function confirmCompletedTaskDeletion(task: Pick<Task, "id" | "title">) {
+    setError("");
+    setDeleteCompletedTask(task);
+  }
+  function closeCancel() { setError(""); setCancel(null); }
+  async function signOut() {
+    const response = await supabase!.auth.signOut({ scope: "local" });
+    if (response.error) {
+      setError("Não foi possível sair. Tente novamente.");
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(periodCacheKey);
+    } catch {
+      // Browser storage may be unavailable during sign-out.
+    }
+  }
+
+  const today = data?.today ?? "";
+  const tomorrow = today && today < lastDate ? shiftDate(today, 1) : "";
+  const categories = data?.categories ?? [];
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
+  const inbox = data?.tasks.filter((task) => task.scheduled_on === null && !task.project_id) ?? [];
+  const ordered = (data?.tasks ?? []).filter((task) => task.scheduled_on !== null).sort(
+    (a, b) => a.scheduled_on!.localeCompare(b.scheduled_on!) || (a.priority ?? 4) - (b.priority ?? 4) ||
+      (a.scheduled_time ?? "99").localeCompare(b.scheduled_time ?? "99"),
+  );
+  const late = ordered.filter((task) => task.scheduled_on! < today);
+  const todayTasks = ordered.filter((task) => task.scheduled_on === today);
+  const tomorrowTasks = ordered.filter((task) => task.scheduled_on === tomorrow);
+  const scores = data?.scores ?? [];
+  const total = points.format(scores.reduce((sum, score) => sum + score.half_points, 0) / 2);
+  const period = view === "week" || view === "month" || view === "year" ? view : null;
+  const range = period && today ? agendaRange(period, agendaDate ?? today) : null;
+  const periodLabel = range && (
+    period === "week" ? `${shortDate.format(asDate(range.start))} a ${shortDate.format(asDate(range.end))}` :
+    period === "month" ? monthYear.format(asDate(range.start)) : range.start.slice(0, 4)
+  );
+  const defaultDate = panel === "date" ? selectedDate : editor?.mode === "new" && view !== "inbox"
+    ? (range && range.start > today ? range.start : today) : "";
+
+  function tasks(items: Task[]) {
+    return <ul className="tasks">{items.map((task) => {
+      const date = task.scheduled_on;
+      const overdue = date !== null && date < today;
+      const open = task.status === "open";
+      const canComplete = open && (date === today || date === tomorrow);
+      const action = overdue ? "Reagendar" : date === null ? "Refinar" : "Editar";
+      const project = task.project_id ? projectsById.get(task.project_id) : undefined;
+      const categoryId = project?.category_id ?? task.category_id;
+      return (
+        <li key={task.id} className={task.priority === 0 ? "task p0" : "task"}>
+          {canComplete && <button className="check" type="button" disabled={busy} aria-label={"Concluir " + task.title} onClick={() => void mutate({
+            action: "complete", task_id: task.id, expected_version: task.version,
+          })}>✓</button>}
+          <div className="task-main">
+            <span>{task.title}</span>
+            <div className="task-details">
+              {task.priority !== null && <span className={"priority priority-" + task.priority}>P{task.priority}</span>}
+              {date && (overdue || selectedProject) && <time dateTime={date}>{shortDate.format(asDate(date))}</time>}
+              {task.scheduled_time && <span>{task.scheduled_time.slice(0, 5)}</span>}
+              {task.priority === 0 && <span>Reagendada</span>}
+              {project && !selectedProject && <span>{project.title}</span>}
+              {categoryId && <span>{categoryNames.get(categoryId)}</span>}
+              {!open && <span>{task.status === "completed" ? "Concluída" : "Cancelada"}</span>}
+            </div>
+          </div>
+          {open && <div className="task-actions">
+            {!task.project_id && categories.length > 0 && <button type="button" className="text-button" disabled={busy}
+              aria-label={"Categoria de " + task.title} onClick={() => openEditor({ mode: "categorize", task })}>Categoria</button>}
+            <button className="text-button" disabled={busy} aria-label={action + " " + task.title}
+              onClick={() => openEditor({ mode: overdue ? "reschedule" : "edit", task })}>
+              {action}
+            </button>
+            <button type="button" className="icon-button danger" disabled={busy} title="Cancelar tarefa"
+              aria-label={"Cancelar tarefa: " + task.title} onClick={() => { setError(""); setCancel(task); }}>×</button>
+          </div>}
+          {task.status === "completed" && <button type="button" className="text-button danger" disabled={busy}
+            aria-label={"Excluir tarefa concluída: " + task.title} onClick={() => confirmCompletedTaskDeletion(task)}>Excluir</button>}
+        </li>
+      );
+    })}</ul>;
+  }
+
+  function section(title: string, items: Task[], empty?: string, style?: "late") {
+    return <section key={title} className={style === "late" ? "section section-late" : "section"} aria-label={title}>
+      <div className="section-heading"><h2>{title}</h2><span className="count">{items.length}</span></div>
+      {items.length ? tasks(items) : empty && <p className="empty">{empty}</p>}
+    </section>;
+  }
+
+  return (
+    <div className="workspace">
+      <aside>
+        <Brand />
+        <nav aria-label="Principal">
+          {(Object.keys(views) as View[]).map((name) => (
+            <button key={name} aria-current={view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
+              <span className="nav-icon" aria-hidden="true">{views[name].icon}</span> {views[name].label}
+              {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="account"><span title={email}>{email}</span><button className="text-button" onClick={() => void signOut()}>Sair</button></div>
+      </aside>
+      <main className={view === "projects" && !selectedProject ? "dashboard dashboard-projects" : "dashboard"}>
+        <header className="page-heading">
+          <div><h1 aria-live={annual ? "polite" : undefined}>{selectedProject?.title ?? (annual && periodLabel ? periodLabel : views[view].label)}</h1>
+            {view === "today" && today && <p className="date-caption">{longDate.format(asDate(today))}</p>}
+            {period && !annual && <p className="date-caption" role="status">{periodLabel}</p>}
+            {selectedProject && <p className="date-caption">
+              {projectStatuses[selectedProject.status]} · {categoryNames.get(selectedProject.category_id)}
+              {selectedProject.expected_on && <> · Previsão <time dateTime={selectedProject.expected_on}>{shortDate.format(asDate(selectedProject.expected_on))}</time></>}
+            </p>}
+          </div>
+          {data && taskView && !annual && <div className="page-actions">
+            <button className="secondary" disabled={busy} onClick={() => { setError(""); setPanel("import"); }}>Importar JSON</button>
+            {!quickAdd && <button className="primary" disabled={busy} aria-keyshortcuts="Alt+Enter" title="Alt + Enter" onClick={() => openEditor({ mode: "new" })}>
+              <span aria-hidden="true">＋</span> Nova tarefa <kbd aria-hidden="true">Alt + Enter</kbd>
+            </button>}
+          </div>}
+          {data && view === "categories" && <button className="primary" disabled={busy} onClick={() => { setError(""); setPanel("category"); }}>Nova categoria</button>}
+          {data && view === "projects" && <div className="page-actions">
+            {selectedProject
+              ? <>
+                <button className="secondary" disabled={busy} onClick={() => { setProjectId(null); setError(""); }}>Voltar para projetos</button>
+                {quickProjectId && <button className="secondary danger" disabled={busy}
+                  onClick={() => { setError(""); setPanel("cancel-project"); }}>Cancelar projeto</button>}
+                <button className="secondary danger" disabled={busy}
+                  onClick={() => { setError(""); setPanel("delete-project"); }}>Excluir projeto</button>
+              </>
+              : categories.length > 0
+              ? <button className="primary" disabled={busy} onClick={() => openNewProject()}>Novo projeto</button>
+              : <button className="primary" disabled={busy} onClick={() => navigate("categories")}>Cadastrar categoria</button>}
+          </div>}
+        </header>
+        {loadError && <div className="load-error" role="alert">{loadError} <button className="text-button" onClick={() => void refresh()}>Tentar novamente</button></div>}
+        {error && !editor && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && panel !== "project" && panel !== "category" &&
+          <p className="error" role="alert">{error}</p>}
+        <p className={notice?.visible ? "notice" : "sr-only"} role="status">{notice?.text}</p>
+        {!data && !loadError && <p role="status">Carregando suas tarefas…</p>}
+        {data && quickAdd && <form key={quickProjectId ?? view} className="quick-add" onSubmit={addTask}>
+          <input ref={quickTaskInput} name="title" aria-label="Título da nova tarefa" aria-keyshortcuts="Alt+Enter"
+            placeholder="Digite uma tarefa e pressione Enter" autoFocus autoComplete="off" enterKeyHint="send"
+            maxLength={160} pattern=".*\S.*" required readOnly={busy} />
+        </form>}
+        {data && view === "inbox" && section("Sem data", inbox, "Sua Entrada está vazia.")}
+        {data && view === "today" && <>
+          <div className="day-tools">
+            <button className="score-card" onClick={() => setPanel("score")}>
+              <span className="score-symbol" aria-hidden="true">✦</span>
+              <span><strong>{total}</strong> {total === "1" ? "ponto hoje" : "pontos hoje"}</span>
+              <span className="score-link">Resumo do dia <span aria-hidden="true">↗</span></span>
+            </button>
+            <button className="secondary" onClick={() => { setSelectedDate(tomorrow || today); setPanel("date"); }}>Consultar data</button>
+          </div>
+          {late.length > 0 && section("Atrasadas", late, undefined, "late")}
+          {todayTasks.length > 0 && section("Tarefas de hoje", todayTasks)}
+          {inbox.length > 0 && section("Entrada", inbox)}
+          {section("Amanhã", tomorrowTasks, "Nenhuma tarefa agendada para amanhã.")}
+        </>}
+        {data && view === "categories" && (categories.length > 0 ? <ul className="tasks">
+          {categories.map((category) => <li key={category.id} className="task">
+            <div className="task-main">{category.name}{category.in_use && <div className="task-details">Em uso</div>}</div>
+            {!category.in_use && <button className="text-button danger" disabled={busy} aria-label={"Excluir " + category.name}
+              onClick={() => { setError(""); setDeleteCategory(category); }}>Excluir</button>}
+          </li>)}
+        </ul> : <p className="empty">Nenhuma categoria cadastrada.</p>)}
+        {data && view === "projects" && !selectedProject &&
+          <ProjectGrid categories={categories} projects={projects} busy={busy} openProject={openProject} newProject={openNewProject} />}
+        {data && selectedProject && <>
+          {quickProjectId && section("Tarefas pendentes",
+            data.tasks.filter((task) => task.project_id === selectedProject.id), "Nenhuma tarefa pendente.")}
+          {data.history_project_id === selectedProject.id
+            ? section("Histórico", data.project_history, "Nenhuma tarefa concluída ou cancelada.")
+            : !loadError && <p className="date-caption" role="status">Carregando histórico…</p>}
+        </>}
+        {data && view === "reports" && <CategoryReport snapshot={data} openProject={openProject} confirmDelete={confirmCompletedTaskDeletion} busy={busy} />}
+        {data && range && period && <>
+          <div className="page-actions" role="group" aria-label="Navegar entre períodos">
+            <button className="secondary" aria-label="Período anterior" disabled={range.start === firstDate} onClick={() => setAgendaDate(shiftDate(range.start, -1))}>← Anterior</button>
+            <button ref={currentPeriodButton} className="secondary" onClick={() => setAgendaDate(null)}>{annual ? "Ano atual" : "Período atual"}</button>
+            {range.end < today && <button className="secondary" aria-label="Próximo período" onClick={() => {
+              const nextDate = shiftDate(range.end, 1);
+              if (nextDate === agendaRange(period, today).start) {
+                currentPeriodButton.current?.focus();
+                setAgendaDate(null);
+              } else {
+                setAgendaDate(nextDate);
+              }
+            }}>Próximo →</button>}
+          </div>
+          <PeriodSummary key={range.start + range.end} period={period} start={range.start} end={range.end}
+            snapshot={data} cache={periodCache} storageKey={periodCacheKey} />
+          {annual && <MilestoneSection key={range.start} start={range.start} end={range.end} today={today} />}
+        </>}
+      </main>
+      {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
+        busy={busy} error={error} close={() => { setEditor(null); setError(""); }} save={mutate} />}
+      {(panel === "project" || panel === "category") && <CatalogEditor kind={panel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}
+        close={closeModal} save={(id, name, category, expected) => void saveCatalog(panel, id, name, category, expected)} />}
+      {deleteCategory && <Modal title="Excluir categoria?" close={closeModal} busy={busy}>
+        <p>Confirme a exclusão de “{deleteCategory.name}”.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button className="secondary" disabled={busy} onClick={closeModal}>Voltar</button>
+          <button className="danger-button" disabled={busy} onClick={async () => {
+            if (await write(() => supabase!.rpc("ritmo_category", { action: "delete", category_id: deleteCategory.id }), "Categoria excluída.")) {
+              setDeleteCategory(null);
+            }
+          }}>Excluir categoria</button>
+        </div>
+      </Modal>}
+      {deleteCompletedTask && <Modal title="Excluir tarefa concluída?" close={closeModal} busy={busy}>
+        <p>A tarefa “{deleteCompletedTask.title}” e os pontos vinculados a ela serão excluídos permanentemente.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button className="secondary" onClick={closeModal} disabled={busy}>Voltar</button>
+          <button className="danger-button" disabled={busy} onClick={async () => {
+            if (await write(() => supabase!.rpc("ritmo_delete_completed_task", { task_id: deleteCompletedTask.id }), "Tarefa excluída.")) {
+              clearPeriodCache();
+              closeModal();
+            }
+          }}>Excluir tarefa</button>
+        </div>
+      </Modal>}
+      {cancel && <Modal title="Cancelar tarefa?" close={closeCancel} busy={busy}>
+        <p>“{cancel.title}” será removida da lista de tarefas.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="dialog-actions"><button className="secondary" onClick={closeCancel} disabled={busy}>Voltar</button>
+          <button className="danger-button" disabled={busy} ref={(button) => button?.setAttribute("autofocus", "")}
+            onClick={() => void mutate({ action: "cancel", task_id: cancel.id, expected_version: cancel.version })}>Cancelar tarefa</button></div>
+      </Modal>}
+      {confirmingProject && selectedProject && <Modal title={deletingProject ? "Excluir projeto?" : "Cancelar projeto?"} close={closeModal} busy={busy}>
+        {deletingProject
+          ? <p>O projeto “{selectedProject.title}”, todas as suas tarefas e os pontos vinculados a elas serão excluídos permanentemente.</p>
+          : <p>O projeto “{selectedProject.title}” e suas tarefas pendentes serão cancelados. O histórico e os pontos já registrados serão preservados.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button className="secondary" onClick={closeModal} disabled={busy}>Voltar</button>
+          <button className="danger-button" disabled={busy} onClick={async () => {
+            const action = deletingProject ? "ritmo_delete_project" : "ritmo_cancel_project";
+            if (await write(() => supabase!.rpc(action, { project_id: selectedProject.id }), deletingProject ? "Projeto excluído." : "Projeto cancelado.")) {
+              if (deletingProject) {
+                clearPeriodCache();
+                setProjectId(null);
+              }
+              setPanel(null);
+            }
+          }}>{deletingProject ? "Excluir projeto" : "Cancelar projeto"}</button>
+        </div>
+      </Modal>}
+      {panel === "import" && <Modal title="Importar tarefas" close={closeModal} busy={busy}>
+        <form onSubmit={importTasks}>
+          <p>Escolha um JSON com a lista <code>tasks</code>. Para atividades já feitas, use <code>status: "completed"</code> e a data da conclusão em <code>scheduled_on</code> (AAAA-MM-DD). Tarefas abertas sem data vão para a Entrada.</p>
+          <label>Arquivo JSON<input name="tasks" type="file" accept=".json,application/json" required disabled={busy} onChange={() => setError("")} /></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="dialog-actions">
+            <button className="secondary" type="button" onClick={closeModal} disabled={busy}>Voltar</button>
+            <button className="primary" disabled={busy}>{busy ? "Importando…" : "Importar tarefas"}</button>
+          </div>
+        </form>
+      </Modal>}
+      {panel === "score" && <Modal title="Resumo do dia" close={closeModal}>
+        <p className="score-total"><strong>{total}</strong> {total === "1" ? "ponto" : "pontos"}</p>
+        <p>{scores.filter((score) => score.kind === "completed").length} concluídas · {scores.filter((score) => score.kind === "refined").length} refinadas</p>
+        {scores.length ? <ul className="score-list">{scores.map((score) => <li key={score.task_id + score.kind}>
+          <span>{score.title}<small>{score.kind === "refined" ? "Refinada" : score.early ? "Concluída com antecedência · 1,5×" : "Concluída"}</small></span>
+          <strong>+{points.format(score.half_points / 2)}</strong>
+        </li>)}</ul> : <p className="empty">As tarefas concluídas e refinadas aparecem aqui.</p>}
+      </Modal>}
+      {panel === "date" && !editor && <Modal title="Consultar data" close={closeModal}>
+        <label>Data<input type="date" min={today} value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label>
+        {selectedDate >= today && section("Tarefas agendadas", ordered.filter((task) => task.scheduled_on === selectedDate), "Nenhuma tarefa para esta data.")}
+      </Modal>}
+    </div>
+  );
+}
+
+export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(!supabase);
+  useEffect(() => {
+    const subscription = supabase?.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setReady(true);
+    });
+    return () => subscription?.data.subscription.unsubscribe();
+  }, []);
+  if (!ready) return <main className="login"><p role="status">Carregando…</p></main>;
+  if (!session) return <Login />;
+  return <Workspace key={session.user.id} userId={session.user.id} email={session.user.email ?? ""} />;
+}

@@ -1,0 +1,7 @@
+{
+  "tasks": [
+    { "title": "Revisar anotações" },
+    { "title": "Preparar relatório", "priority": 2 },
+    { "title": "Organizar arquivos", "priority": 3, "scheduled_on": "2026-12-15", "status": "completed" }
+  ]
+}
