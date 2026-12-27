@@ -132,6 +132,12 @@ nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .section-heading h2::first-letter { text-transform: uppercase; }
 .milestones-heading { justify-content: space-between; flex-wrap: wrap; }
+.project-milestone { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow-wrap: anywhere; }
+.project-milestone .section-heading { margin-bottom: 8px; }
+.milestone-quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.milestone-quick-add input { flex: 1 1 200px; }
+.project-milestone-history { margin-top: 8px; }
+.project-milestone-history summary { padding-block: 8px; cursor: pointer; }
 .milestone-description { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .milestone-sentiment { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; font-weight: 700; }
 .milestone-good { color: var(--green); background: var(--accent); }
@@ -212,8 +218,10 @@ section.period-summary { padding: 20px; border: 1px solid var(--line); border-ra
 .completion-total { background: var(--sidebar); font-weight: 700; }
 .completion-current { background: color-mix(in srgb, var(--accent) 35%, var(--paper)); font-weight: 600; }
 .category-report { display: grid; gap: 10px; }
-.category-report-group { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow-wrap: anywhere; }
-.category-report-group summary { min-height: 48px; padding: 14px 16px; border-radius: inherit; cursor: pointer; }
+.category-report-group, .project-archive { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow-wrap: anywhere; }
+.category-report-group summary, .project-archive summary { min-height: 48px; padding: 14px 16px; border-radius: inherit; cursor: pointer; }
+.project-archive { grid-column: 1 / -1; }
+.project-archive .tasks { margin: 0 16px 16px; }
 .category-report-counts { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; margin-inline-start: 10px; color: var(--muted); font-size: .9rem; }
 .category-report-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; padding: 4px 16px 16px; }
 .category-report-details h2 { margin-bottom: 8px; font-size: 1.2rem; }

@@ -27,6 +27,7 @@ type Task = {
   scheduled_on: string | null;
   scheduled_time: string | null;
   project_id: string | null;
+  project_milestone_id: string | null;
   category_id: string | null;
   status: "open" | "completed" | "canceled";
   version: number;
@@ -38,8 +39,10 @@ type Project = {
   category_id: string;
   expected_on: string | null;
   completed_on: string | null;
+  archived_at: string | null;
   status: "not_started" | "in_progress" | "completed" | "canceled";
 };
+type ProjectMilestone = { id: string; title: string; closed_on: string | null };
 type Score = {
   task_id: string;
   title: string;
@@ -53,12 +56,12 @@ type PeriodScore = Pick<Score, "task_id" | "kind" | "half_points"> & {
 };
 type Snapshot = {
   today: string; tasks: Task[]; scores: Score[]; categories: Category[]; projects: Project[];
-  history_project_id: string | null; project_history: Task[];
+  history_project_id: string | null; project_history: Task[]; project_milestones?: ProjectMilestone[];
 };
 type CachedPeriodScores = { scores: PeriodScore[]; revision: string; expiresAt: number };
 type PeriodScoreCache = Map<string, CachedPeriodScores>;
 type Mutation = {
-  action: "create" | "edit" | "reschedule" | "complete" | "cancel" | "categorize";
+  action: "create" | "edit" | "reschedule" | "complete" | "cancel" | "categorize" | "move";
   task_id: string;
   expected_version?: number;
   task_title?: string;
@@ -66,6 +69,7 @@ type Mutation = {
   task_date?: string | null;
   task_time?: string | null;
   task_project_id?: string;
+  task_project_milestone_id?: string | null;
   task_category_id?: string | null;
 };
 type Editor = { mode: "new" } | { mode: "edit" | "reschedule" | "categorize"; task: Task };
@@ -247,12 +251,13 @@ function TaskEditor({ editor, categories, today, defaultDate, busy, error, close
 }
 
 function CatalogEditor({ kind, categories, defaultCategoryId, busy, error, close, save }: {
-  kind: "project" | "category"; categories: Category[]; defaultCategoryId?: string; busy: boolean; error: string;
+  kind: "project" | "category" | "milestone"; categories: Category[]; defaultCategoryId?: string; busy: boolean; error: string;
   close: () => void; save: (id: string, name: string, category: string, expected: string) => void;
 }) {
   const id = useRef<string | null>(null);
   const project = kind === "project";
-  return <Modal title={project ? "Novo projeto" : "Nova categoria"} close={close} busy={busy}>
+  const labels = { project: ["Novo projeto", "Salvar projeto"], category: ["Nova categoria", "Salvar categoria"], milestone: ["Novo marco", "Salvar marco"] };
+  return <Modal title={labels[kind][0]} close={close} busy={busy}>
     <form onSubmit={(event) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
@@ -268,7 +273,7 @@ function CatalogEditor({ kind, categories, defaultCategoryId, busy, error, close
       {error && <p role="alert" className="error">{error}</p>}
       <div className="dialog-actions">
         <button className="secondary" type="button" onClick={close} disabled={busy}>Voltar</button>
-        <button className="primary" disabled={busy}>{project ? "Salvar projeto" : "Salvar categoria"}</button>
+        <button className="primary" disabled={busy}>{labels[kind][1]}</button>
       </div>
     </form>
   </Modal>;
@@ -454,6 +459,8 @@ function CategoryReport({ snapshot, openProject, confirmDelete, busy }: {
   }}>Tentar novamente</button></p>;
 
   const groups = groupCategoryReport(snapshot.categories ?? [], snapshot.projects ?? [], result);
+  const archivedProjectIds = new Set(snapshot.projects.filter((project) => project.archived_at).map((project) => project.id));
+  const archivedTaskIds = new Set(result.filter((task) => task.project_id && archivedProjectIds.has(task.project_id)).map((task) => task.id));
   const projectCount = groups.reduce((total, group) => total + group.projects.length, 0);
   return <>
     <div className="period-totals">
@@ -477,8 +484,8 @@ function CategoryReport({ snapshot, openProject, confirmDelete, busy }: {
                 <span>{task.title}{task.projectTitle && <small>{task.projectTitle}</small>}</span>
                 <div className="task-actions">
                   {task.completedOn && <time dateTime={task.completedOn}>{shortDate.format(asDate(task.completedOn))}</time>}
-                  <button type="button" className="text-button danger" disabled={busy} aria-label={"Excluir tarefa concluída: " + task.title}
-                    onClick={() => confirmDelete(task)}>Excluir</button>
+                  {!archivedTaskIds.has(task.id) && <button type="button" className="text-button danger" disabled={busy}
+                    aria-label={"Excluir tarefa concluída: " + task.title} onClick={() => confirmDelete(task)}>Excluir</button>}
                 </div>
               </li>)}</ul> : <p className="report-empty">Nenhuma tarefa concluída.</p>}
             </div>
@@ -682,13 +689,14 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
 }) {
   const projectsByCategory = new Map(categories.map(({ id, name }) => [id, { id, name, items: [] as Project[] }]));
   for (const project of projects) {
-    if (project.status !== "completed") projectsByCategory.get(project.category_id)?.items.push(project);
+    if (!project.archived_at && project.status !== "completed") projectsByCategory.get(project.category_id)?.items.push(project);
   }
   const groups = [...projectsByCategory.values()].filter(({ items }) => items.length > 0)
     .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
   const completed = projects.filter((project) => project.status === "completed").sort((first, second) =>
     (second.completed_on ?? "").localeCompare(first.completed_on ?? "") || first.title.localeCompare(second.title, "pt-BR"),
   );
+  const archived = projects.filter((project) => project.archived_at).sort((first, second) => first.title.localeCompare(second.title, "pt-BR"));
 
   return <div className="project-columns">
     <div className="project-grid">
@@ -722,7 +730,7 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
           })}
         </section>;
       })}
-      {!groups.length && <p className="empty">{completed.length ? "Nenhum projeto em andamento ou por iniciar." : "Nenhum projeto cadastrado."}</p>}
+      {!groups.length && <p className="empty">{completed.length || archived.length ? "Nenhum projeto em andamento ou por iniciar." : "Nenhum projeto cadastrado."}</p>}
     </div>
     <section className="project-completed" aria-labelledby="project-completed-heading">
       <h2 id="project-completed-heading">Projetos concluídos</h2>
@@ -738,6 +746,14 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
         </li>
       ))}</ol> : <p className="empty">Nenhum projeto concluído.</p>}
     </section>
+    {archived.length > 0 && <details className="project-archive">
+      <summary><strong>Engavetados</strong></summary>
+      <ul className="tasks">{archived.map((project) => <li className="task" key={project.id}>
+        <button className="text-button project-link" disabled={busy} onClick={() => openProject(project.id)}>
+          {project.title}<span className="task-details">{projectsByCategory.get(project.category_id)?.name}</span>
+        </button>
+      </li>)}</ul>
+    </details>}
   </div>;
 }
 
@@ -754,10 +770,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const [milestoneDate, setMilestoneDate] = useState<string | null>(null);
   const currentPeriodButton = useRef<HTMLButtonElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [taskToMove, setTaskToMove] = useState<Task | null>(null);
   const [cancel, setCancel] = useState<Task | null>(null);
   const [deleteCompletedTask, setDeleteCompletedTask] = useState<Pick<Task, "id" | "title"> | null>(null);
   const [deleteCategory, setDeleteCategory] = useState<Category | null>(null);
-  const [panel, setPanel] = useState<"score" | "date" | "import" | "project" | "category" | "cancel-project" | "delete-project" | null>(null);
+  const [panel, setPanel] = useState<"score" | "date" | "import" | "project" | "category" | "milestone" | "cancel-project" | "delete-project" | null>(null);
   const [defaultProjectCategoryId, setDefaultProjectCategoryId] = useState<string>();
   const [selectedDate, setSelectedDate] = useState("");
   const [error, setError] = useState("");
@@ -768,7 +785,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const lastSnapshotRequest = useRef(0);
   const writing = useRef(false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
-  const pendingQuickTask = useRef<{ id: string; title: string; date: string | null; projectId?: string } | null>(null);
+  const pendingQuickTask = useRef<{ id: string; title: string; date: string | null; projectId?: string; milestoneId?: string } | null>(null);
 
   const refresh = useCallback(async () => {
     const current = ++request.current;
@@ -829,9 +846,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   }
 
   async function mutate(mutation: Mutation) {
-    const message = mutation.action === "complete" ? "Tarefa concluída." : mutation.action === "cancel" ? "Tarefa cancelada." : "Tarefa salva.";
+    const messages = { complete: "Tarefa concluída.", cancel: "Tarefa cancelada.", move: "Tarefa movida.",
+      create: "Tarefa salva.", edit: "Tarefa salva.", reschedule: "Tarefa salva.", categorize: "Tarefa salva." };
+    const message = messages[mutation.action];
     const saved = await write(() => supabase!.rpc("ritmo_task", mutation), message);
-    if (saved) { setEditor(null); setCancel(null); }
+    if (saved) { setEditor(null); setCancel(null); setTaskToMove(null); }
     return saved;
   }
 
@@ -905,15 +924,21 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const openEditor = useCallback((value: Editor) => { setError(""); setEditor(value); }, []);
   const projects = data?.projects ?? [];
   const selectedProject = view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
-  const quickProjectId = selectedProject && isActiveProject(selectedProject) ? selectedProject.id : undefined;
+  const projectArchived = Boolean(selectedProject?.archived_at);
+  const quickProjectId = selectedProject && !projectArchived && isActiveProject(selectedProject) ? selectedProject.id : undefined;
+  const projectDetailLoaded = Boolean(selectedProject && data?.history_project_id === selectedProject.id);
+  const projectMilestones = projectDetailLoaded ? data?.project_milestones ?? [] : [];
+  const openProjectMilestones = projectMilestones.filter((milestone) => !milestone.closed_on);
+  const projectTasks = data?.tasks.filter((task) => selectedProject && task.project_id === selectedProject.id) ?? [];
   const deletingProject = panel === "delete-project";
   const confirmingProject = deletingProject || panel === "cancel-project";
   const annual = view === "year";
   const taskView = !milestones && view !== "projects" && view !== "categories" && view !== "reports";
-  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !cancel && !deleteCompletedTask && !panel);
+  const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
+  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
 
-  async function addTask(event: FormEvent<HTMLFormElement>) {
+  async function addTask(event: FormEvent<HTMLFormElement>, milestoneId?: string) {
     event.preventDefault();
     if (!canCreate || writing.current || !data) return;
     const form = event.currentTarget;
@@ -921,17 +946,37 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     if (!title) return;
     const date = view === "today" ? data.today : null;
     const previous = pendingQuickTask.current;
-    const task = previous?.title === title && previous.date === date && previous.projectId === quickProjectId
-      ? previous : { id: crypto.randomUUID(), title, date, projectId: quickProjectId };
+    const task = previous?.title === title && previous.date === date && previous.projectId === quickProjectId && previous.milestoneId === milestoneId
+      ? previous : { id: crypto.randomUUID(), title, date, projectId: quickProjectId, milestoneId };
     pendingQuickTask.current = task;
 
     if (await mutate({
       action: "create", task_id: task.id, task_title: title, task_date: date,
-      task_project_id: quickProjectId, task_priority: quickProjectId ? undefined : 4,
+      task_project_id: quickProjectId, task_project_milestone_id: milestoneId, task_priority: quickProjectId ? undefined : 4,
     })) {
       pendingQuickTask.current = null;
       form.reset();
     }
+  }
+
+  function quickTaskForm(milestone?: ProjectMilestone) {
+    return <form key={milestone?.id ?? quickProjectId ?? view} className={milestone ? "quick-add milestone-quick-add" : "quick-add"}
+      onSubmit={(event) => void addTask(event, milestone?.id)}>
+      <input ref={milestone ? undefined : quickTaskInput} name="title"
+        aria-label={milestone ? `Título da nova tarefa em ${milestone.title}` : "Título da nova tarefa"}
+        aria-keyshortcuts={milestone ? undefined : "Alt+Enter"}
+        placeholder={milestone ? "Adicionar tarefa ao marco" : "Digite uma tarefa e pressione Enter"}
+        autoFocus={!milestone} autoComplete="off" enterKeyHint="send"
+        maxLength={160} pattern={".*\\S.*"} required readOnly={busy} />
+      {milestone && <button className="secondary" disabled={busy}>Adicionar tarefa</button>}
+    </form>;
+  }
+
+  async function createProjectMilestone(id: string, title: string) {
+    if (!quickProjectId) return;
+    if (await write(() => supabase!.rpc("ritmo_project_milestone", {
+      action: "create", project_id: quickProjectId, milestone_id: id, milestone_title: title,
+    }), "Marco criado.")) setPanel(null);
   }
 
   useEffect(() => {
@@ -963,7 +1008,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     setDefaultProjectCategoryId(categoryId);
     setPanel("project");
   }
-  function closeModal() { setError(""); setEditor(null); setCancel(null); setPanel(null); setDeleteCategory(null); setDeleteCompletedTask(null); }
+  function closeModal() { setError(""); setEditor(null); setTaskToMove(null); setCancel(null); setPanel(null); setDeleteCategory(null); setDeleteCompletedTask(null); }
   function confirmCompletedTaskDeletion(task: Pick<Task, "id" | "title">) {
     setError("");
     setDeleteCompletedTask(task);
@@ -988,7 +1033,9 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const inbox = data?.tasks.filter((task) => task.scheduled_on === null && !task.project_id) ?? [];
-  const ordered = (data?.tasks ?? []).filter((task) => task.scheduled_on !== null).sort(
+  const ordered = (data?.tasks ?? []).filter((task) =>
+    task.scheduled_on !== null && (!task.project_id || !projectsById.get(task.project_id)?.archived_at),
+  ).sort(
     (a, b) => a.scheduled_on!.localeCompare(b.scheduled_on!) || (a.priority ?? 4) - (b.priority ?? 4) ||
       (a.scheduled_time ?? "99").localeCompare(b.scheduled_time ?? "99"),
   );
@@ -1013,9 +1060,10 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       const date = task.scheduled_on;
       const overdue = date !== null && date < today;
       const open = task.status === "open";
-      const canComplete = open && (date === today || date === tomorrow);
       const action = overdue ? "Reagendar" : date === null ? "Refinar" : "Editar";
       const project = task.project_id ? projectsById.get(task.project_id) : undefined;
+      const canChange = !project?.archived_at;
+      const canComplete = canChange && open && (date === today || date === tomorrow);
       const categoryId = project?.category_id ?? task.category_id;
       return (
         <li key={task.id} className={task.priority === 0 ? "task p0" : "task"}>
@@ -1034,17 +1082,20 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
               {!open && <span>{task.status === "completed" ? "Concluída" : "Cancelada"}</span>}
             </div>
           </div>
-          {open && <div className="task-actions">
+          {canChange && open && <div className="task-actions">
             {!task.project_id && categories.length > 0 && <button type="button" className="text-button" disabled={busy}
               aria-label={"Categoria de " + task.title} onClick={() => openEditor({ mode: "categorize", task })}>Categoria</button>}
             <button className="text-button" disabled={busy} aria-label={action + " " + task.title}
               onClick={() => openEditor({ mode: overdue ? "reschedule" : "edit", task })}>
               {action}
             </button>
+            {quickProjectId && task.project_id === quickProjectId && openProjectMilestones.length > 0 &&
+              <button type="button" className="text-button" disabled={busy} aria-label={`Mover ${task.title}`}
+                onClick={() => { setError(""); setTaskToMove(task); }}>Mover para</button>}
             <button type="button" className="icon-button danger" disabled={busy} title="Cancelar tarefa"
               aria-label={"Cancelar tarefa: " + task.title} onClick={() => { setError(""); setCancel(task); }}>×</button>
           </div>}
-          {task.status === "completed" && <button type="button" className="text-button danger" disabled={busy}
+          {canChange && task.status === "completed" && <button type="button" className="text-button danger" disabled={busy}
             aria-label={"Excluir tarefa concluída: " + task.title} onClick={() => confirmCompletedTaskDeletion(task)}>Excluir</button>}
         </li>
       );
@@ -1084,6 +1135,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             {view === "today" && today && <p className="date-caption">{longDate.format(asDate(today))}</p>}
             {period && period !== "year" && <p className="date-caption" role="status">{periodLabel}</p>}
             {selectedProject && <p className="date-caption">
+              {projectArchived && "Engavetado · "}
               {projectStatuses[selectedProject.status]} · {categoryNames.get(selectedProject.category_id)}
               {selectedProject.expected_on && <> · Previsão <time dateTime={selectedProject.expected_on}>{shortDate.format(asDate(selectedProject.expected_on))}</time></>}
             </p>}
@@ -1099,10 +1151,14 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             {selectedProject
               ? <>
                 <button className="secondary" disabled={busy} onClick={() => { setProjectId(null); setError(""); }}>Voltar para projetos</button>
+                {(quickProjectId || projectArchived) && <button className="secondary" disabled={busy} onClick={() => void write(
+                  () => supabase!.rpc("ritmo_archive_project", { project_id: selectedProject.id, archive: !projectArchived }),
+                  projectArchived ? "Projeto desengavetado." : "Projeto engavetado.",
+                )}>{projectArchived ? "Desengavetar" : "Engavetar"}</button>}
                 {quickProjectId && <button className="secondary danger" disabled={busy}
                   onClick={() => { setError(""); setPanel("cancel-project"); }}>Cancelar projeto</button>}
-                <button className="secondary danger" disabled={busy}
-                  onClick={() => { setError(""); setPanel("delete-project"); }}>Excluir projeto</button>
+                {!projectArchived && <button className="secondary danger" disabled={busy}
+                  onClick={() => { setError(""); setPanel("delete-project"); }}>Excluir projeto</button>}
               </>
               : categories.length > 0
               ? <button className="primary" disabled={busy} onClick={() => openNewProject()}>Novo projeto</button>
@@ -1113,15 +1169,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           {milestones ? "Não foi possível carregar os dados da página." : "Não foi possível atualizar as tarefas."}{" "}
           <button className="text-button" onClick={() => void refresh()}>Tentar novamente</button>
         </div>}
-        {error && !editor && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && panel !== "project" && panel !== "category" &&
+        {error && !editor && !taskToMove && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && !catalogPanel &&
           <p className="error" role="alert">{error}</p>}
         <p className={notice?.visible ? "notice" : "sr-only"} role="status">{notice?.text}</p>
         {!data && !loadError && <p role="status">{milestones ? "Carregando marcos e feitos…" : "Carregando suas tarefas…"}</p>}
-        {data && quickAdd && <form key={quickProjectId ?? view} className="quick-add" onSubmit={addTask}>
-          <input ref={quickTaskInput} name="title" aria-label="Título da nova tarefa" aria-keyshortcuts="Alt+Enter"
-            placeholder="Digite uma tarefa e pressione Enter" autoFocus autoComplete="off" enterKeyHint="send"
-            maxLength={160} pattern=".*\S.*" required readOnly={busy} />
-        </form>}
+        {data && quickAdd && !selectedProject && quickTaskForm()}
         {data && view === "inbox" && section("Sem data", inbox, "Sua Entrada está vazia.")}
         {data && view === "today" && <>
           <div className="day-tools">
@@ -1147,10 +1199,48 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         {data && view === "projects" && !selectedProject &&
           <ProjectGrid categories={categories} projects={projects} busy={busy} openProject={openProject} newProject={openNewProject} />}
         {data && selectedProject && <>
-          {quickProjectId && section("Tarefas pendentes",
-            data.tasks.filter((task) => task.project_id === selectedProject.id), "Nenhuma tarefa pendente.")}
-          {data.history_project_id === selectedProject.id
-            ? section("Histórico", data.project_history, "Nenhuma tarefa concluída ou cancelada.")
+          {(quickProjectId || projectArchived) && <section className="section" aria-labelledby="project-tasks-heading">
+            <div className="section-heading"><h2 id="project-tasks-heading">Lista geral de tarefas</h2></div>
+            {quickProjectId && quickTaskForm()}
+            {projectTasks.some((task) => !task.project_milestone_id)
+              ? tasks(projectTasks.filter((task) => !task.project_milestone_id))
+              : <p className="empty">Nenhuma tarefa pendente.</p>}
+          </section>}
+          {projectDetailLoaded ? <>
+            {(quickProjectId || projectMilestones.length > 0) && <section className="section" aria-labelledby="project-milestones-heading">
+              <div className="section-heading milestones-heading">
+                <h2 id="project-milestones-heading">Marcos</h2>
+                {quickProjectId && <button className="secondary" disabled={busy}
+                  onClick={() => { setError(""); setPanel("milestone"); }}>Novo marco</button>}
+              </div>
+              {!projectMilestones.length && <p className="empty">Nenhum marco cadastrado.</p>}
+              {projectMilestones.map((milestone) => {
+                const pending = projectTasks.filter((task) => task.project_milestone_id === milestone.id);
+                const history = data.project_history.filter((task) => task.project_milestone_id === milestone.id);
+                const editable = Boolean(quickProjectId && !milestone.closed_on);
+                return <article className="project-milestone" key={milestone.id} aria-labelledby={`milestone-${milestone.id}`}>
+                  <header className="section-heading milestones-heading">
+                    <div>
+                      <h3 id={`milestone-${milestone.id}`}>{milestone.title}</h3>
+                      {milestone.closed_on ? <p className="task-details">Fechado em <time dateTime={milestone.closed_on}>{shortDate.format(asDate(milestone.closed_on))}</time></p>
+                        : <p className="task-details">{pending.length === 1 ? "1 tarefa pendente" : `${pending.length} tarefas pendentes`}</p>}
+                    </div>
+                    {editable && <button type="button" className="secondary" disabled={busy || pending.length > 0}
+                      aria-label={`Fechar marco ${milestone.title}`} onClick={() => void write(() => supabase!.rpc("ritmo_project_milestone", {
+                        action: "close", project_id: selectedProject.id, milestone_id: milestone.id,
+                      }), "Marco fechado.")}>Fechar marco</button>}
+                  </header>
+                  {editable && quickTaskForm(milestone)}
+                  {pending.length > 0 && tasks(pending)}
+                  {history.length > 0 && <details className="project-milestone-history" open={Boolean(milestone.closed_on)}>
+                    <summary>Histórico de tarefas</summary>
+                    {tasks(history)}
+                  </details>}
+                </article>;
+              })}
+            </section>}
+            {section("Histórico", data.project_history.filter((task) => !task.project_milestone_id), "Nenhuma tarefa concluída ou cancelada na lista geral.")}
+          </>
             : !loadError && <p className="date-caption" role="status">Carregando histórico…</p>}
         </>}
         {data && view === "reports" && <CategoryReport snapshot={data} openProject={openProject} confirmDelete={confirmCompletedTaskDeletion} busy={busy} />}
@@ -1175,8 +1265,30 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       </main>
       {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
         busy={busy} error={error} close={() => { setEditor(null); setError(""); }} save={mutate} />}
-      {(panel === "project" || panel === "category") && <CatalogEditor kind={panel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}
-        close={closeModal} save={(id, name, category, expected) => void saveCatalog(panel, id, name, category, expected)} />}
+      {catalogPanel && <CatalogEditor kind={catalogPanel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}
+        close={closeModal} save={(id, name, category, expected) => catalogPanel === "milestone"
+          ? void createProjectMilestone(id, name) : void saveCatalog(catalogPanel, id, name, category, expected)} />}
+      {taskToMove && <Modal title="Mover tarefa" close={closeModal} busy={busy}>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const destination = String(new FormData(event.currentTarget).get("destination"));
+          void mutate({ action: "move", task_id: taskToMove.id, expected_version: taskToMove.version,
+            task_project_milestone_id: destination === "general" ? null : destination });
+        }}>
+          <p>{taskToMove.title}</p>
+          <label>Lista de destino<select name="destination" defaultValue="" required>
+            <option value="" disabled>Escolha uma lista</option>
+            {taskToMove.project_milestone_id && <option value="general">Lista geral de tarefas</option>}
+            {openProjectMilestones.filter((milestone) => milestone.id !== taskToMove.project_milestone_id)
+              .map((milestone) => <option value={milestone.id} key={milestone.id}>{milestone.title}</option>)}
+          </select></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="secondary" disabled={busy} onClick={closeModal}>Voltar</button>
+            <button className="primary" disabled={busy}>Mover tarefa</button>
+          </div>
+        </form>
+      </Modal>}
       {deleteCategory && <Modal title="Excluir categoria?" close={closeModal} busy={busy}>
         <p>Confirme a exclusão de “{deleteCategory.name}”.</p>
         {error && <p className="error" role="alert">{error}</p>}

@@ -46,6 +46,8 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000010_ritmo_task_quotas.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000011_ritmo_milestone_description_limit.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000012_ritmo_project_completion_dates.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261223000013_ritmo_archive_projects.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261227000000_ritmo_project_milestones.sql", import.meta.url), "utf8"));
   await db.exec("set role authenticated");
   const actAs = (user) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
   const write = (action, id, version = null, title = null, priority = null, date = null, time = null) =>
@@ -191,7 +193,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await assert.rejects(db.query("select public.ritmo_create_project($1, 'Inglês', null)", [project]), /Escolha uma categoria/);
     await db.query("select public.ritmo_create_project($1, 'Inglês', $2)", [project, category]);
     assert.deepEqual((await detail()).projects.find((item) => item.id === project), {
-      id: project, title: "Inglês", category_id: category, expected_on: null, completed_on: null, status: "not_started",
+      id: project, title: "Inglês", category_id: category, expected_on: null, completed_on: null, archived_at: null, status: "not_started",
     });
     await projectTask(first);
     await write("cancel", first, 1);
@@ -230,6 +232,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await projectTask(second);
     await assert.rejects(projectTask(randomUUID()), /projeto já foi concluído/);
     await assert.rejects(db.query("select public.ritmo_cancel_project($1)", [project]), /projeto já foi concluído/);
+    await assert.rejects(db.query("select public.ritmo_archive_project($1, true)", [project]), /projeto já foi concluído/);
 
     await actAs(other);
     assert.deepEqual((await detail()).categories, []);
@@ -237,6 +240,75 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.deepEqual((await detail()).project_history, []);
     await assert.rejects(projectTask(randomUUID()), /Projeto indisponível/);
     await assert.rejects(db.query("select public.ritmo_create_project($1, 'Outro projeto', $2)", [randomUUID(), category]), /Categoria indisponível/);
+  });
+
+  await t.test("move pendências entre marcos e fecha o projeto depois da última pendência geral", async () => {
+    await actAs(owner);
+    const [category, project, anotherProject, first, second, foreignMilestone, generalTask, milestoneTask] =
+      Array.from({ length: 8 }, () => randomUUID());
+    const detail = async () => (await db.query("select public.ritmo_snapshot($1) as data", [project])).rows[0].data;
+    const getProject = async () => (await detail()).projects.find((item) => item.id === project);
+    const milestone = (action, id, projectId = project) => db.query(
+      "select public.ritmo_project_milestone($1, $2, $3, 'Etapa')", [action, projectId, id],
+    );
+    const add = (id, target = null) => db.query(`select public.ritmo_task('create', $1, task_title => 'Tarefa',
+      task_project_id => $2, task_project_milestone_id => $3)`, [id, project, target]);
+    const move = (id, version, target) => db.query("select public.ritmo_task('move', $1, $2, task_project_milestone_id => $3)", [id, version, target]);
+
+    await db.query("select public.ritmo_category('create', $1, 'Site')", [category]);
+    await db.query("select public.ritmo_create_project($1, 'Site', $2)", [project, category]);
+    await db.query("select public.ritmo_create_project($1, 'Outro site', $2)", [anotherProject, category]);
+    await add(generalTask);
+    await milestone("create", first);
+    await milestone("create", first);
+    await milestone("create", second);
+    await milestone("create", foreignMilestone, anotherProject);
+    await assert.rejects(add(randomUUID(), foreignMilestone), /marco aberto deste projeto/);
+    await add(milestoneTask, first);
+    assert.equal((await detail()).tasks.find((item) => item.id === generalTask).project_milestone_id, null);
+    await assert.rejects(milestone("close", first), /tarefas pendentes/);
+    await assert.rejects(move(milestoneTask, 1, foreignMilestone), /marco aberto deste projeto/);
+    await move(milestoneTask, 1, second);
+    await move(milestoneTask, 1, second);
+    await assert.rejects(milestone("close", second), /tarefas pendentes/);
+    await milestone("close", first);
+    await milestone("close", first);
+    await assert.rejects(add(randomUUID(), first), /marco aberto deste projeto/);
+    await assert.rejects(move(generalTask, 1, first), /marco aberto deste projeto/);
+    await move(milestoneTask, 2, null);
+    await move(milestoneTask, 3, second);
+    await write("edit", milestoneTask, 4, "Publicar", 2, today);
+    await write("complete", milestoneTask, 5);
+    assert.equal((await getProject()).status, "in_progress");
+
+    await db.query("select public.ritmo_archive_project($1, true)", [project]);
+    await assert.rejects(milestone("close", second), /Desengavete/);
+    await assert.rejects(move(generalTask, 1, second), /Desengavete/);
+    await db.query("select public.ritmo_archive_project($1, false)", [project]);
+    await milestone("close", second);
+    assert.equal((await getProject()).completed_on, null);
+    await write("cancel", generalTask, 1);
+    const complete = await getProject();
+    assert.deepEqual([complete.status, complete.completed_on], ["completed", today]);
+    const closed = await detail();
+    assert.deepEqual(closed.project_milestones.map((item) => item.closed_on), [today, today]);
+    assert.equal(closed.project_history.find((item) => item.id === milestoneTask).project_milestone_id, second);
+    await assert.rejects(milestone("create", randomUUID()), /projeto já foi concluído/);
+    await assert.rejects(add(randomUUID()), /projeto já foi concluído/);
+    await assert.rejects(db.query("select public.ritmo_archive_project($1, true)", [project]), /projeto já foi concluído/);
+
+    await actAs(other);
+    assert.deepEqual((await detail()).project_milestones, []);
+    assert.deepEqual((await db.query("select id from public.ritmo_project_state where id = $1", [project])).rows, []);
+    await assert.rejects(milestone("close", second), /Projeto indisponível/);
+    await actAs(owner);
+    await db.query("select public.ritmo_delete_project($1)", [project]);
+    assert.deepEqual((await detail()).project_milestones, []);
+    assert.deepEqual((await detail()).project_history, []);
+
+    await milestone("close", foreignMilestone, anotherProject);
+    const closedByMilestone = (await detail()).projects.find((item) => item.id === anotherProject);
+    assert.deepEqual([closedByMilestone.status, closedByMilestone.completed_on], ["completed", today]);
   });
 
   await t.test("permite categorizar uma tarefa avulsa sem agendar e protege categorias vinculadas", async () => {
@@ -256,6 +328,72 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await db.query("select public.ritmo_category('delete', $1)", [category]);
     assert.equal((await read()).categories.some((item) => item.id === category), false);
     assert.equal((await read()).tasks.find((task) => task.id === id).category_id, null);
+  });
+
+  await t.test("engaveta somente projetos ativos e preserva suas tarefas, histórico e pontos", async () => {
+    await actAs(owner);
+    const category = randomUUID();
+    const project = randomUUID();
+    const completed = randomUUID();
+    const pending = randomUUID();
+    const milestone = randomUUID();
+    const addTask = (id) => db.query("select public.ritmo_task('create', $1, task_title => 'Tarefa', task_project_id => $2)", [id, project]);
+    const changeMilestone = (action, id) => db.query("select public.ritmo_project_milestone($1, $2, $3, 'Marco')", [action, project, id]);
+    const archive = (value) => db.query("select public.ritmo_archive_project($1, $2)", [project, value]);
+    const detail = async () => (await db.query("select public.ritmo_snapshot($1) as data", [project])).rows[0].data;
+    const getProject = (snapshot) => snapshot.projects.find((item) => item.id === project);
+
+    await db.query("select public.ritmo_category('create', $1, 'Arquivamento')", [category]);
+    await db.query("select public.ritmo_create_project($1, 'Projeto para engavetar', $2)", [project, category]);
+    await archive(true);
+    assert.equal(getProject(await detail()).status, "not_started");
+    assert.ok(getProject(await detail()).archived_at);
+    await archive(false);
+    await changeMilestone("create", milestone);
+    await addTask(completed);
+    await addTask(pending);
+    await write("edit", completed, 1, "Concluída", 2, today);
+    await write("complete", completed, 2);
+    await write("edit", pending, 1, "Pendente", 3, tomorrow, "09:00");
+    const before = await detail();
+
+    await actAs(other);
+    await assert.rejects(archive(true), /Projeto indisponível/);
+    await actAs(owner);
+    await archive(true);
+    const archived = await detail();
+    assert.equal(getProject(archived).status, "in_progress");
+    assert.ok(getProject(archived).archived_at);
+    await archive(true);
+    assert.deepEqual(await detail(), archived);
+    assert.deepEqual(archived.tasks, before.tasks);
+    assert.deepEqual(archived.project_history, before.project_history);
+    assert.deepEqual(archived.project_milestones, before.project_milestones);
+    assert.deepEqual(archived.scores, before.scores);
+
+    await assert.rejects(addTask(randomUUID()), /Desengavete/);
+    await assert.rejects(write("edit", pending, 2, "Remarcada", 3, today), /Desengavete/);
+    await assert.rejects(write("complete", pending, 2), /Desengavete/);
+    await assert.rejects(write("cancel", pending, 2), /Desengavete/);
+    await assert.rejects(db.query("select public.ritmo_task('move', $1, 2, task_project_milestone_id => $2)", [pending, milestone]), /Desengavete/);
+    await assert.rejects(changeMilestone("create", randomUUID()), /Desengavete/);
+    await assert.rejects(changeMilestone("close", milestone), /Desengavete/);
+    await assert.rejects(db.query("select public.ritmo_delete_completed_task($1)", [completed]), /Desengavete/);
+    await assert.rejects(db.query("select public.ritmo_cancel_project($1)", [project]), /Desengavete/);
+    await assert.rejects(db.query("select public.ritmo_delete_project($1)", [project]), /Desengavete/);
+    await actAs(other);
+    await assert.rejects(archive(false), /Projeto indisponível/);
+    await db.exec("set role anon");
+    await assert.rejects(archive(false), { code: "42501" });
+    await db.exec("set role authenticated");
+    await actAs(owner);
+
+    await archive(false);
+    await archive(false);
+    assert.deepEqual(await detail(), before);
+    await write("complete", pending, 2);
+    await changeMilestone("close", milestone);
+    assert.equal(getProject(await detail()).status, "completed");
   });
 
   await t.test("cancela um projeto e suas tarefas abertas preservando histórico e pontos", async () => {
@@ -289,6 +427,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
       new Map([[completed, ["completed", 3]], [pending, ["canceled", 3]]]));
     assert.deepEqual(snapshot.scores, scores);
     await assert.rejects(add(randomUUID()), /projeto foi cancelado/);
+    await assert.rejects(db.query("select public.ritmo_archive_project($1, true)", [project]), /projeto foi cancelado/);
     await assert.rejects(write("complete", pending, 2), /foi alterada/);
     await db.exec("set role anon");
     await assert.rejects(cancelProject(), { code: "42501" });
