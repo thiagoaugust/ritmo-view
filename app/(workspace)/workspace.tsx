@@ -1,9 +1,11 @@
 "use client";
 
 import { createClient, type Session } from "@supabase/supabase-js";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "./agenda.mjs";
-import { groupCategoryReport, type ReportTask } from "./category-report.mjs";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "../agenda.mjs";
+import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -77,6 +79,8 @@ const monthName = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "U
 const monthYear = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const snapshotRefreshInterval = 60_000;
 const periodCacheLifetime = 120_000;
+const milestonesPath = "/marcos-e-feitos";
+const MilestonePeriod = createContext<{ start: string; end: string; today: string } | null>(null);
 const views = {
   inbox: { label: "Entrada", icon: "▤" },
   today: { label: "Hoje", icon: "◷" },
@@ -631,7 +635,7 @@ function MilestoneSection({ start, end, today }: { start: string; end: string; t
   const good = records?.filter((record) => record.sentiment === "good").length ?? 0;
   return <section className="section" aria-labelledby={headingId}>
     <div className="section-heading milestones-heading">
-      <h2 id={headingId}>Marcos e feitos</h2>
+      <h2 id={headingId}>Registros de {start.slice(0, 4)}</h2>
       <button ref={newButton} className="primary" onClick={() => { setNotice(""); setSelection("new"); }}>Novo marco ou feito</button>
     </div>
     <p className={notice ? "notice" : "sr-only"} role="status">{notice}</p>
@@ -655,6 +659,11 @@ function MilestoneSection({ start, end, today }: { start: string; end: string; t
         requestAnimationFrame(() => newButton.current?.focus());
       }} />}
   </section>;
+}
+
+export function Milestones() {
+  const period = useContext(MilestonePeriod);
+  return period && <MilestoneSection key={period.start} {...period} />;
 }
 
 function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
@@ -703,13 +712,17 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
   </div>;
 }
 
-function Workspace({ email, userId }: { email: string; userId: string }) {
+function Workspace({ email, userId, children }: { email: string; userId: string; children: ReactNode }) {
+  const router = useRouter();
+  const milestones = usePathname() === milestonesPath;
   const periodCacheKey = `ritmo:period-scores:v1:${userId}`;
   const [data, setData] = useState<Snapshot | null>(null);
   const [periodCache, setPeriodCache] = useState(() => restorePeriodCache(periodCacheKey));
-  const [view, setView] = useState<View>("today");
+  const [activeView, setView] = useState<View>("today");
+  const view = milestones ? "milestones" : activeView;
   const [projectId, setProjectId] = useState<string | null>(null);
   const [agendaDate, setAgendaDate] = useState<string | null>(null);
+  const [milestoneDate, setMilestoneDate] = useState<string | null>(null);
   const currentPeriodButton = useRef<HTMLButtonElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [cancel, setCancel] = useState<Task | null>(null);
@@ -719,7 +732,7 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
   const [defaultProjectCategoryId, setDefaultProjectCategoryId] = useState<string>();
   const [selectedDate, setSelectedDate] = useState("");
   const [error, setError] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; visible?: boolean } | null>(null);
   const request = useRef(0);
@@ -735,10 +748,10 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
     if (current !== request.current) return;
     if (response.error) {
       lastSnapshotRequest.current = 0;
-      setLoadError("Não foi possível atualizar as tarefas.");
+      setLoadError(true);
     } else {
       setData(response.data as Snapshot);
-      setLoadError("");
+      setLoadError(false);
     }
   }, [projectId]);
 
@@ -850,7 +863,7 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
       setNotice({ text: `Importação concluída para ${count === 1 ? "1 tarefa" : `${count} tarefas`}.`, visible: true });
       await refresh();
     } catch {
-      if (imported) setLoadError("Não foi possível atualizar as tarefas.");
+      if (imported) setLoadError(true);
       else setError("Não foi possível confirmar a importação. Confira suas tarefas antes de reenviar o arquivo.");
     } finally {
       writing.current = false;
@@ -860,12 +873,12 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
 
   const openEditor = useCallback((value: Editor) => { setError(""); setEditor(value); }, []);
   const projects = data?.projects ?? [];
-  const selectedProject = projects.find((project) => project.id === projectId);
+  const selectedProject = view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
   const quickProjectId = selectedProject && isActiveProject(selectedProject) ? selectedProject.id : undefined;
   const deletingProject = panel === "delete-project";
   const confirmingProject = deletingProject || panel === "cancel-project";
   const annual = view === "year";
-  const taskView = view !== "projects" && view !== "categories" && view !== "reports";
+  const taskView = !milestones && view !== "projects" && view !== "categories" && view !== "reports";
   const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !cancel && !deleteCompletedTask && !panel);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
 
@@ -906,7 +919,13 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canCreate, openEditor, quickAdd]);
 
-  function navigate(next: View) { setView(next); setAgendaDate(null); setProjectId(null); setError(""); }
+  function navigate(next: View) {
+    setView(next);
+    setAgendaDate(null);
+    setProjectId(null);
+    setError("");
+    if (milestones) router.push("/");
+  }
   function openProject(id: string) { navigate("projects"); setProjectId(id); }
   function openNewProject(categoryId?: string) {
     setError("");
@@ -947,8 +966,10 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
   const tomorrowTasks = ordered.filter((task) => task.scheduled_on === tomorrow);
   const scores = data?.scores ?? [];
   const total = points.format(scores.reduce((sum, score) => sum + score.half_points, 0) / 2);
-  const period = view === "week" || view === "month" || view === "year" ? view : null;
-  const range = period && today ? agendaRange(period, agendaDate ?? today) : null;
+  const period = milestones ? "year" : view === "week" || view === "month" || view === "year" ? view : null;
+  const date = milestones ? milestoneDate : agendaDate;
+  const setPeriodDate = milestones ? setMilestoneDate : setAgendaDate;
+  const range = period && today ? agendaRange(period, date ?? today) : null;
   const periodLabel = range && (
     period === "week" ? `${shortDate.format(asDate(range.start))} a ${shortDate.format(asDate(range.end))}` :
     period === "month" ? monthYear.format(asDate(range.start)) : range.start.slice(0, 4)
@@ -1017,14 +1038,20 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
               {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
             </button>
           ))}
+          <Link href={milestonesPath} aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
+            onNavigate={(event) => { if (busy) event.preventDefault(); }}>
+            <span className="nav-icon" aria-hidden="true">✦</span> Marcos e feitos
+          </Link>
         </nav>
         <div className="account"><span title={email}>{email}</span><button className="text-button" onClick={() => void signOut()}>Sair</button></div>
       </aside>
       <main className={view === "projects" && !selectedProject ? "dashboard dashboard-projects" : "dashboard"}>
         <header className="page-heading">
-          <div><h1 aria-live={annual ? "polite" : undefined}>{selectedProject?.title ?? (annual && periodLabel ? periodLabel : views[view].label)}</h1>
+          <div>
+            <h1 aria-live={annual ? "polite" : undefined}>{view === "milestones" ? "Marcos e feitos" :
+              selectedProject?.title ?? (annual && periodLabel ? periodLabel : views[view].label)}</h1>
             {view === "today" && today && <p className="date-caption">{longDate.format(asDate(today))}</p>}
-            {period && !annual && <p className="date-caption" role="status">{periodLabel}</p>}
+            {period && period !== "year" && <p className="date-caption" role="status">{periodLabel}</p>}
             {selectedProject && <p className="date-caption">
               {projectStatuses[selectedProject.status]} · {categoryNames.get(selectedProject.category_id)}
               {selectedProject.expected_on && <> · Previsão <time dateTime={selectedProject.expected_on}>{shortDate.format(asDate(selectedProject.expected_on))}</time></>}
@@ -1051,11 +1078,14 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
               : <button className="primary" disabled={busy} onClick={() => navigate("categories")}>Cadastrar categoria</button>}
           </div>}
         </header>
-        {loadError && <div className="load-error" role="alert">{loadError} <button className="text-button" onClick={() => void refresh()}>Tentar novamente</button></div>}
+        {loadError && <div className="load-error" role="alert">
+          {milestones ? "Não foi possível carregar os dados da página." : "Não foi possível atualizar as tarefas."}{" "}
+          <button className="text-button" onClick={() => void refresh()}>Tentar novamente</button>
+        </div>}
         {error && !editor && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && panel !== "project" && panel !== "category" &&
           <p className="error" role="alert">{error}</p>}
         <p className={notice?.visible ? "notice" : "sr-only"} role="status">{notice?.text}</p>
-        {!data && !loadError && <p role="status">Carregando suas tarefas…</p>}
+        {!data && !loadError && <p role="status">{milestones ? "Carregando marcos e feitos…" : "Carregando suas tarefas…"}</p>}
         {data && quickAdd && <form key={quickProjectId ?? view} className="quick-add" onSubmit={addTask}>
           <input ref={quickTaskInput} name="title" aria-label="Título da nova tarefa" aria-keyshortcuts="Alt+Enter"
             placeholder="Digite uma tarefa e pressione Enter" autoFocus autoComplete="off" enterKeyHint="send"
@@ -1094,22 +1124,22 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
         </>}
         {data && view === "reports" && <CategoryReport snapshot={data} openProject={openProject} confirmDelete={confirmCompletedTaskDeletion} busy={busy} />}
         {data && range && period && <>
-          <div className="page-actions" role="group" aria-label="Navegar entre períodos">
-            <button className="secondary" aria-label="Período anterior" disabled={range.start === firstDate} onClick={() => setAgendaDate(shiftDate(range.start, -1))}>← Anterior</button>
-            <button ref={currentPeriodButton} className="secondary" onClick={() => setAgendaDate(null)}>{annual ? "Ano atual" : "Período atual"}</button>
-            {range.end < today && <button className="secondary" aria-label="Próximo período" onClick={() => {
+          <div className="page-actions" role="group" aria-label={milestones ? "Navegar entre anos" : "Navegar entre períodos"}>
+            <button className="secondary" aria-label={milestones ? "Ano anterior" : "Período anterior"} disabled={range.start === firstDate} onClick={() => setPeriodDate(shiftDate(range.start, -1))}>← Anterior</button>
+            <button ref={currentPeriodButton} className="secondary" onClick={() => setPeriodDate(null)}>{period === "year" ? "Ano atual" : "Período atual"}</button>
+            {range.end < today && <button className="secondary" aria-label={milestones ? "Próximo ano" : "Próximo período"} onClick={() => {
               const nextDate = shiftDate(range.end, 1);
               if (nextDate === agendaRange(period, today).start) {
                 currentPeriodButton.current?.focus();
-                setAgendaDate(null);
+                setPeriodDate(null);
               } else {
-                setAgendaDate(nextDate);
+                setPeriodDate(nextDate);
               }
             }}>Próximo →</button>}
           </div>
+          {milestones ? <MilestonePeriod.Provider value={{ ...range, today }}>{children}</MilestonePeriod.Provider> :
           <PeriodSummary key={range.start + range.end} period={period} start={range.start} end={range.end}
-            snapshot={data} cache={periodCache} storageKey={periodCacheKey} />
-          {annual && <MilestoneSection key={range.start} start={range.start} end={range.end} today={today} />}
+            snapshot={data} cache={periodCache} storageKey={periodCacheKey} />}
         </>}
       </main>
       {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
@@ -1194,7 +1224,7 @@ function Workspace({ email, userId }: { email: string; userId: string }) {
   );
 }
 
-export default function Home() {
+export default function Ritmo({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(!supabase);
   useEffect(() => {
@@ -1206,5 +1236,5 @@ export default function Home() {
   }, []);
   if (!ready) return <main className="login"><p role="status">Carregando…</p></main>;
   if (!session) return <Login />;
-  return <Workspace key={session.user.id} userId={session.user.id} email={session.user.email ?? ""} />;
+  return <Workspace key={session.user.id} userId={session.user.id} email={session.user.email ?? ""}>{children}</Workspace>;
 }
