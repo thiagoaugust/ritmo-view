@@ -37,6 +37,7 @@ type Project = {
   title: string;
   category_id: string;
   expected_on: string | null;
+  completed_on: string | null;
   status: "not_started" | "in_progress" | "completed" | "canceled";
 };
 type Score = {
@@ -681,44 +682,62 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
 }) {
   const projectsByCategory = new Map(categories.map(({ id, name }) => [id, { id, name, items: [] as Project[] }]));
   for (const project of projects) {
-    projectsByCategory.get(project.category_id)?.items.push(project);
+    if (project.status !== "completed") projectsByCategory.get(project.category_id)?.items.push(project);
   }
   const groups = [...projectsByCategory.values()].filter(({ items }) => items.length > 0)
     .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
-  if (!groups.length) return <p className="empty">Nenhum projeto cadastrado.</p>;
+  const completed = projects.filter((project) => project.status === "completed").sort((first, second) =>
+    (second.completed_on ?? "").localeCompare(first.completed_on ?? "") || first.title.localeCompare(second.title, "pt-BR"),
+  );
 
-  return <div className="project-grid">
-    {groups.map(({ id, name, items }) => {
-      items.sort((first, second) => first.title.localeCompare(second.title, "pt-BR"));
-      return <section className="project-category" key={id} aria-label={name}>
-        <header className="project-category-heading">
-          <h2>{name}</h2>
-          <button type="button" className="icon-button" disabled={busy} aria-label={"Novo projeto em " + name}
-            onClick={() => newProject(id)}>+</button>
-        </header>
-        {[
-          { status: "in_progress", title: "Em andamento" },
-          { status: "not_started", title: "Não iniciados" },
-          { status: "completed", title: "Concluídos" },
-          { status: "canceled", title: "Cancelados" },
-        ].map(({ status, title }) => {
-          const matching = items.filter((project) => project.status === status);
-          return matching.length > 0 && <section key={status} aria-label={title}>
-            <h3>{title}</h3>
-            <ul className="tasks">
-              {matching.map((project) => <li className="task" key={project.id} data-project-status={project.status}>
-                <button className="text-button project-link" disabled={busy} onClick={() => openProject(project.id)}>
-                  {project.title}
-                  {project.expected_on && <span className="task-details">
-                    <time dateTime={project.expected_on}>Previsão {shortDate.format(asDate(project.expected_on))}</time>
-                  </span>}
-                </button>
-              </li>)}
-            </ul>
-          </section>;
-        })}
-      </section>;
-    })}
+  return <div className="project-columns">
+    <div className="project-grid">
+      {groups.map(({ id, name, items }) => {
+        items.sort((first, second) => first.title.localeCompare(second.title, "pt-BR"));
+        return <section className="project-category" key={id} aria-label={name}>
+          <header className="project-category-heading">
+            <h2>{name}</h2>
+            <button type="button" className="icon-button" disabled={busy} aria-label={"Novo projeto em " + name}
+              onClick={() => newProject(id)}>+</button>
+          </header>
+          {[
+            { status: "in_progress", title: "Em andamento" },
+            { status: "not_started", title: "Não iniciados" },
+            { status: "canceled", title: "Cancelados" },
+          ].map(({ status, title }) => {
+            const matching = items.filter((project) => project.status === status);
+            return matching.length > 0 && <section key={status} aria-label={title}>
+              <h3>{title}</h3>
+              <ul className="tasks">
+                {matching.map((project) => <li className="task" key={project.id} data-project-status={project.status}>
+                  <button className="text-button project-link" disabled={busy} onClick={() => openProject(project.id)}>
+                    {project.title}
+                    {project.expected_on && <span className="task-details">
+                      <time dateTime={project.expected_on}>Previsão {shortDate.format(asDate(project.expected_on))}</time>
+                    </span>}
+                  </button>
+                </li>)}
+              </ul>
+            </section>;
+          })}
+        </section>;
+      })}
+      {!groups.length && <p className="empty">{completed.length ? "Nenhum projeto em andamento ou por iniciar." : "Nenhum projeto cadastrado."}</p>}
+    </div>
+    <section className="project-completed" aria-labelledby="project-completed-heading">
+      <h2 id="project-completed-heading">Projetos concluídos</h2>
+      {completed.length ? <ol className="tasks">{completed.map((project) => (
+        <li className="task" key={project.id} data-project-status={project.status}>
+          <button className="text-button project-link" disabled={busy} onClick={() => openProject(project.id)}>
+            {project.title}
+            <span className="task-details">
+              <span>{projectsByCategory.get(project.category_id)?.name}</span>
+              {project.completed_on && <time dateTime={project.completed_on}>{shortDate.format(asDate(project.completed_on))}</time>}
+            </span>
+          </button>
+        </li>
+      ))}</ol> : <p className="empty">Nenhum projeto concluído.</p>}
+    </section>
   </div>;
 }
 

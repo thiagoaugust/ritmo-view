@@ -45,6 +45,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   `, [owner, legacyMilestone, legacyDescription]);
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000010_ritmo_task_quotas.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000011_ritmo_milestone_description_limit.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261223000012_ritmo_project_completion_dates.sql", import.meta.url), "utf8"));
   await db.exec("set role authenticated");
   const actAs = (user) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
   const write = (action, id, version = null, title = null, priority = null, date = null, time = null) =>
@@ -190,7 +191,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await assert.rejects(db.query("select public.ritmo_create_project($1, 'Inglês', null)", [project]), /Escolha uma categoria/);
     await db.query("select public.ritmo_create_project($1, 'Inglês', $2)", [project, category]);
     assert.deepEqual((await detail()).projects.find((item) => item.id === project), {
-      id: project, title: "Inglês", category_id: category, expected_on: null, status: "not_started",
+      id: project, title: "Inglês", category_id: category, expected_on: null, completed_on: null, status: "not_started",
     });
     await projectTask(first);
     await write("cancel", first, 1);
@@ -201,21 +202,23 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
       [task.id, task.scheduled_on, task.priority, task.category_id]), [[second, null, null, null]]);
     await assert.rejects(write("edit", second, 1, "Sem data", 1), /Informe uma data/);
     await assert.rejects(db.query("select public.ritmo_task('categorize', $1, 1, task_category_id => $2)", [second, category]), /categoria do projeto/);
-    await write("edit", second, 1, "Refinada", 1, today);
+    await write("edit", second, 1, "Refinada", 1, tomorrow);
     const scheduled = await detail();
     assert.equal(scheduled.projects.find((item) => item.id === project).status, "in_progress");
     assert.deepEqual(scheduled.project_history.map(({ status }) => status), ["canceled"]);
     const refined = scheduled.tasks.find((task) => task.id === second);
-    assert.deepEqual([refined.project_id, refined.scheduled_on, refined.priority], [project, today, 1]);
+    assert.deepEqual([refined.project_id, refined.scheduled_on, refined.priority], [project, tomorrow, 1]);
 
     const last = randomUUID();
     await projectTask(last);
     await write("complete", second, 2);
     await write("complete", second, 2);
-    assert.equal((await detail()).projects.find((item) => item.id === project).status, "in_progress");
+    const ongoing = (await detail()).projects.find((item) => item.id === project);
+    assert.deepEqual([ongoing.status, ongoing.completed_on], ["in_progress", null]);
     await write("cancel", last, 1);
     const finished = await detail();
-    assert.equal(finished.projects.find((item) => item.id === project).status, "completed");
+    const finishedProject = finished.projects.find((item) => item.id === project);
+    assert.deepEqual([finishedProject.status, finishedProject.completed_on], ["completed", today]);
     assert.deepEqual(finished.project_history.map((task) => [task.id, task.status]), [
       [first, "canceled"], [second, "completed"], [last, "canceled"],
     ]);
