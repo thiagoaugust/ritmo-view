@@ -34,11 +34,13 @@ Envie de 1 a 100 tarefas por requisição, com um corpo de até 256 KiB. `title`
 
 A resposta `200` contém `{"ids":[...]}` na ordem do envio. Para reenviar um lote sem duplicar tarefas, gere um UUID diferente no campo `id` de cada tarefa e reutilize esses UUIDs nas tentativas seguintes. Um UUID que já pertence à conta retorna o mesmo ID. Quando o `id` é omitido, a API gera um novo UUID a cada envio.
 
-O lote é gravado inteiro ou revertido. A API retorna `400` para JSON inválido, `401` para token ausente ou inválido, `403` para acesso negado, `413` para um corpo acima do limite, `415` para um tipo de conteúdo diferente de `application/json`, `422` para tarefas ou lotes inválidos e `503` se o serviço estiver indisponível.
+O lote é gravado inteiro ou revertido. A API retorna `400` para JSON inválido, `401` para token ausente ou inválido, `403` para acesso negado, `413` para um corpo acima do limite, `415` para um tipo de conteúdo diferente de `application/json`, `422` para tarefas ou lotes inválidos, `429` ao atingir uma cota e `503` se o serviço estiver indisponível.
 
-Em uma instalação existente, aplique [a migração de importação de tarefas concluídas](supabase/migrations/20261223000003_ritmo_import_completed_tasks.sql) no Supabase. Ela requer [a migração da API em lote](supabase/migrations/20261223000001_ritmo_create_tasks.sql).
+Cada conta pode enviar até 12 requisições de importação por janela de 1 minuto e criar até 1.000 tarefas por janela de 24 horas. A cota de criação inclui tarefas cadastradas pela interface e pela API. Reenviar um lote com os mesmos IDs usa uma requisição, mas só tarefas novas contam para a cota de criação. Em resposta a `429`, aguarde o tempo em segundos indicado por `Retry-After`.
 
-Se receber `503` indicando que a função de lotes está indisponível, execute `select to_regprocedure('public.ritmo_create_tasks(jsonb)');` no SQL Editor do projeto configurado no `.env.local`. Se o resultado for `NULL`, aplique a migração da API. Se a função aparecer, execute `notify pgrst, 'reload schema';` no mesmo editor e teste novamente. [Como atualizar o cache do PostgREST](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
+Em uma instalação existente, aplique as [migrações pendentes](supabase/migrations) em ordem antes de publicar esta versão. A rota usa a [migração das cotas](supabase/migrations/20261223000010_ritmo_task_quotas.sql).
+
+Se receber `503` indicando que a função de lotes está indisponível, confira `ritmo_create_tasks(jsonb)` e `ritmo_reserve_task_import()` com `to_regprocedure` no SQL Editor. Com as funções instaladas, execute `notify pgrst, 'reload schema';` e teste novamente. [Como atualizar o cache do PostgREST](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
 
 Para importar tarefas por script no Windows, adicione o e-mail e a senha da sua conta no Ritmo ao `.env.local`.
 

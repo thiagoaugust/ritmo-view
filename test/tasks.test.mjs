@@ -37,6 +37,14 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000007_ritmo_delete_projects.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000008_ritmo_delete_completed_tasks.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000009_ritmo_project_status_on_schedule.sql", import.meta.url), "utf8"));
+  const legacyMilestone = randomUUID();
+  const legacyDescription = "a".repeat(4001);
+  await db.query(`
+    insert into public.milestones (user_id, id, title, occurred_on, sentiment, description)
+    values ($1, $2, 'Marco antigo', '2020-01-01', 'good', $3)
+  `, [owner, legacyMilestone, legacyDescription]);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261223000010_ritmo_task_quotas.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261223000011_ritmo_milestone_description_limit.sql", import.meta.url), "utf8"));
   await db.exec("set role authenticated");
   const actAs = (user) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
   const write = (action, id, version = null, title = null, priority = null, date = null, time = null) =>
@@ -426,5 +434,62 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.deepEqual((await annual(2025)).map(({ id }) => id), [next]);
     await db.exec("set role anon");
     await assert.rejects(annual(2025), { code: "42501" });
+    await db.exec("set role authenticated");
+  });
+
+  await t.test("limita descrições novas e preserva descrições que já existiam", async () => {
+    await actAs(owner);
+    const id = randomUUID();
+    const description = "🌱".repeat(4000);
+    const create = (id, text) => db.query(`
+      insert into public.milestones (id, title, occurred_on, sentiment, description)
+      values ($1, 'Marco', '2025-01-01', 'good', $2) returning id
+    `, [id, text]);
+    assert.deepEqual((await create(id, description)).rows, [{ id }]);
+    await assert.rejects(create(randomUUID(), description + "a"), { code: "23514" });
+    await assert.rejects(db.query("update public.milestones set description = $2 where id = $1", [id, description + "a"]), { code: "23514" });
+    const { rows } = await db.query(`
+      update public.milestones set title = 'Revisado', description = $2 where id = $1 returning description
+    `, [legacyMilestone, legacyDescription]);
+    assert.deepEqual(rows, [{ description: legacyDescription }]);
+    assert.deepEqual((await db.query(`
+      update public.milestones set description = 'Resumo' where id = $1 returning description
+    `, [legacyMilestone])).rows, [{ description: "Resumo" }]);
+  });
+
+  await t.test("limita requisições e gravações por conta sem cobrar lotes revertidos ou reenviados", async () => {
+    const reserve = () => db.query("select public.ritmo_reserve_task_import()");
+    const createTasks = async (tasks) => (await db.query("select public.ritmo_create_tasks($1) as ids", [JSON.stringify(tasks)])).rows[0].ids;
+    await db.exec("set role anon");
+    await assert.rejects(reserve(), { code: "42501" });
+    await db.exec("set role authenticated");
+    await actAs(owner);
+    for (let request = 0; request < 12; request++) await reserve();
+    await assert.rejects(reserve(), (error) => error.code === "PT429" && Number(error.detail) > 0 && Number(error.detail) <= 60);
+    await assert.rejects(db.query("select * from ritmo_private.task_quotas"), { code: "42501" });
+    await actAs(other);
+    await reserve();
+
+    await db.exec("reset role");
+    await db.query(`
+      update ritmo_private.task_quotas set expires_at = statement_timestamp() - interval '1 second'
+      where user_id = $1 and bucket = 'import_requests'
+    `, [owner]);
+    await db.query(`
+      update ritmo_private.task_quotas set used = 999, expires_at = statement_timestamp() + interval '1 day'
+      where user_id = $1 and bucket = 'created_tasks'
+    `, [owner]);
+    await db.exec("set role authenticated");
+    await actAs(owner);
+    await reserve();
+    const first = { id: randomUUID(), title: "Nova tarefa" };
+    const second = { id: randomUUID(), title: "Tarefa concluída", status: "completed", scheduled_on: today };
+    await assert.rejects(createTasks([first, second]), { code: "PT429" });
+    assert.deepEqual((await db.query("select id from public.tasks where id = any($1::uuid[])", [[first.id, second.id]])).rows, []);
+    assert.deepEqual(await createTasks([second]), [second.id]);
+    assert.deepEqual(await createTasks([second]), [second.id]);
+    await assert.rejects(write("create", first.id, null, first.title, 4), { code: "PT429" });
+    await actAs(other);
+    assert.deepEqual(await createTasks([first]), [first.id]);
   });
 });

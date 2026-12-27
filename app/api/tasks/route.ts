@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type PostgrestError } from "@supabase/supabase-js";
 
 const maxBodyBytes = 256 * 1024;
 
@@ -9,6 +9,22 @@ function unauthorized() {
   });
 }
 
+function rpcFailure(error: PostgrestError, status: number) {
+  if (status === 401 || error.code === "28000") return unauthorized();
+  if (status === 403) return Response.json({ error: "A conta não pode criar tarefas." }, { status: 403 });
+  if (error.code === "22023") return Response.json({ error: error.message }, { status: 422 });
+  if (error.code === "22P05") return Response.json({ error: "O lote tem caracteres inválidos." }, { status: 422 });
+  if (error.code === "PT429") {
+    const retryAfter = Number(error.details);
+    const headers = Number.isSafeInteger(retryAfter) && retryAfter > 0 ? { "Retry-After": String(retryAfter) } : undefined;
+    return Response.json({ error: "Limite de criação de tarefas atingido. Aguarde antes de tentar novamente." }, { status: 429, headers });
+  }
+  if (error.code === "PGRST202") {
+    return Response.json({ error: "A função de lotes está indisponível. Aplique as migrações da API no Supabase ou recarregue o cache do esquema." }, { status: 503 });
+  }
+  return Response.json({ error: "Não foi possível salvar o lote. Tente novamente." }, { status: 503 });
+}
+
 export async function POST(request: Request) {
   const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) return unauthorized();
@@ -16,6 +32,21 @@ export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
     return Response.json({ error: "Envie o corpo como application/json." }, { status: 415 });
   }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) {
+    if (process.env.NODE_ENV !== "production") {
+      const missing = [];
+      if (!url) missing.push("NEXT_PUBLIC_SUPABASE_URL");
+      if (!key) missing.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
+      console.error("[supabase] Configuração ausente:", missing);
+    }
+    return Response.json({ error: "API de tarefas indisponível." }, { status: 503 });
+  }
+  const supabase = createClient(url, key, { accessToken: async () => token });
+  const reservation = await supabase.rpc("ritmo_reserve_task_import").abortSignal(request.signal);
+  if (reservation.error) return rpcFailure(reservation.error, reservation.status);
 
   let bytes = 0;
   let payload: { tasks?: unknown } | null;
@@ -39,31 +70,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Envie de 1 a 100 tarefas no campo tasks." }, { status: 422 });
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const missing: string[] = [];
-  if (!url) missing.push("NEXT_PUBLIC_SUPABASE_URL");
-  if (!key) missing.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-
-  if (missing.length > 0) {
-    if (process.env.NODE_ENV !== "production") {
-      console.error("[supabase] Configuração ausente:", missing);
-    }
-  }
-  if (!url || !key) return Response.json({ error: "API de tarefas indisponível." }, { status: 503 });
-
-  const supabase = createClient(url, key, { accessToken: async () => token });
-  const { data, error, status } = await supabase.rpc("ritmo_create_tasks", { tasks: payload.tasks });
-  if (error) {
-    if (status === 401 || error.code === "28000") return unauthorized();
-    if (status === 403) return Response.json({ error: "A conta não pode criar tarefas." }, { status: 403 });
-    if (error.code === "22023") return Response.json({ error: error.message }, { status: 422 });
-    if (error.code === "22P05") return Response.json({ error: "O lote tem caracteres inválidos." }, { status: 422 });
-    if (error.code === "PGRST202") {
-      return Response.json({ error: "A função de lotes está indisponível. Aplique a migração da API no Supabase ou recarregue o cache do esquema." }, { status: 503 });
-    }
-    return Response.json({ error: "Não foi possível salvar o lote. Tente novamente." }, { status: 503 });
-  }
+  const { data, error, status } = await supabase.rpc("ritmo_create_tasks", { tasks: payload.tasks }).abortSignal(request.signal);
+  if (error) return rpcFailure(error, status);
 
   return Response.json({ ids: data });
 }

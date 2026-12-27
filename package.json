@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test",
+    "test": "node --experimental-strip-types --test",
     "test:api": "powershell.exe -NoProfile -File scripts/test-api.ps1"
   },
   "dependencies": {

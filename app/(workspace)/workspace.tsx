@@ -71,6 +71,7 @@ type Editor = { mode: "new" } | { mode: "edit" | "reschedule" | "categorize"; ta
 type Milestone = { id: string; title: string; occurred_on: string; sentiment: "good" | "bad" };
 type MilestoneDetail = Milestone & { description: string | null; version: number };
 
+const maxMilestoneDescription = 4000;
 const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
@@ -532,6 +533,15 @@ function MilestoneEditor({ record, defaultDate, today, close, saved }: {
     event.preventDefault();
     if (writing.current) return;
     const form = new FormData(event.currentTarget);
+    const previousDescription = detail?.description ?? null;
+    const input = form.get("description");
+    const description = typeof input === "string" && input !== (previousDescription ?? "").replace(/\r\n?/g, "\n")
+      ? input.trim() || null
+      : previousDescription;
+    if (description && description !== previousDescription && [...description].length > maxMilestoneDescription) {
+      setError(`A descrição deve ter até ${maxMilestoneDescription} caracteres.`);
+      return;
+    }
     const table = supabase!.from("milestones");
     writing.current = true;
     setBusy(true);
@@ -546,7 +556,7 @@ function MilestoneEditor({ record, defaultDate, today, close, saved }: {
           title: String(form.get("title")).trim(),
           occurred_on: String(form.get("occurred_on")),
           sentiment: String(form.get("sentiment")),
-          description: String(form.get("description")).trim() || null,
+          description,
         };
         response = detail
           ? await table.update({ ...values, version: detail.version + 1 }).eq("id", id).eq("version", detail.version).select("id").maybeSingle()
@@ -590,7 +600,7 @@ function MilestoneEditor({ record, defaultDate, today, close, saved }: {
           <option value="bad">Ruim</option>
         </select></label>
       </div>
-      <label>Descrição (opcional)<textarea name="description" rows={5} defaultValue={detail?.description ?? ""} disabled={busy} /></label>
+      <label>Descrição (opcional, até {maxMilestoneDescription} caracteres)<textarea name="description" rows={5} defaultValue={detail?.description ?? ""} disabled={busy} /></label>
       <div className="dialog-actions">
         <button className="secondary" type="button" disabled={busy} onClick={record ? () => changeMode("view") : close}>Voltar</button>
         <button className="primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button>
@@ -781,7 +791,9 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     try {
       const response = await operation();
       if (response.error) {
-        setError(response.error.code === "P0001" ? response.error.message : "Não foi possível salvar. Tente novamente.");
+        setError(response.error.code === "P0001" || response.error.code === "PT429"
+          ? response.error.message
+          : "Não foi possível salvar. Tente novamente.");
         await refresh();
         return false;
       }
