@@ -147,7 +147,9 @@ nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .task-details { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; color: var(--muted); font-size: .78rem; font-weight: 500; }
 .task-details:empty { display: none; }
 .project-link { width: 100%; text-align: left; color: var(--ink); font-size: 1rem; overflow-wrap: anywhere; }
-.task[data-project-status="in_progress"] { background: color-mix(in srgb, var(--accent) 45%, var(--paper)); box-shadow: inset 4px 0 #527b42; }
+.task[data-project-status="in_progress"] { background: #e7f0fb; box-shadow: inset 4px 0 #356ca4; }
+.task[data-project-status="not_started"] { background: #efefef; box-shadow: inset 4px 0 #6b7076; }
+.task[data-project-status="completed"] { background: color-mix(in srgb, var(--accent) 45%, var(--paper)); box-shadow: inset 4px 0 #527b42; }
 .project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); align-items: start; gap: 16px; }
 .project-category { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow-wrap: anywhere; }
 .project-category-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
