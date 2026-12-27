@@ -48,6 +48,11 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000012_ritmo_project_completion_dates.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000013_ritmo_archive_projects.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261227000000_ritmo_project_milestones.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261227232257_ritmo_habits.sql", import.meta.url), "utf8"));
+  const habit = randomUUID();
+  const [{ older }] = (await db.query("select ($1::date - 8)::text as older", [today])).rows;
+  await db.query("insert into public.habits (user_id, id, title, started_on) values ($1, $2, 'Dormir 8 horas', $3)",
+    [owner, habit, yesterday]);
   await db.exec("set role authenticated");
   const actAs = (user) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
   const write = (action, id, version = null, title = null, priority = null, date = null, time = null) =>
@@ -70,6 +75,60 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.equal(snapshot.tasks.some((task) => task.id === id), false);
     assert.deepEqual(snapshot.scores.filter((event) => event.task_id === id).map(({ kind, half_points, early }) =>
       [kind, half_points, early]), [["refined", 2, false], ["completed", 9, true]]);
+  });
+
+  await t.test("marca hábitos por dia, compara notas e preserva a pontuação das tarefas", async () => {
+    const tasksBefore = await read();
+    const mark = (date, done, todayOnly = false) =>
+      db.query("select public.ritmo_set_habit_done($1, $2, $3, $4)", [habit, date, done, todayOnly]);
+    const rate = (date, rating, todayOnly = false) =>
+      db.query("select public.ritmo_set_day_rating($1, $2, $3)", [date, rating, todayOnly]);
+    const history = async (date, dashboard = true) => (await db.query(
+      "select public.ritmo_habit_snapshot($1, $2, $3) as data", [today, date, dashboard],
+    )).rows[0].data;
+    const added = randomUUID();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await db.query("insert into public.habits (id, title) values ($1, 'Fazer atividade física') on conflict do nothing", [added]);
+    }
+    assert.deepEqual((await history(today)).habits.map(({ id, started_on }) => [id, started_on]),
+      [[habit, yesterday], [added, today]]);
+    await assert.rejects(mark(older, true), /indisponível/);
+    await assert.rejects(mark(tomorrow, true), /indisponível/);
+    await assert.rejects(mark(yesterday, true, true), /O dia mudou/);
+    await assert.rejects(rate(yesterday, 3, true), /O dia mudou/);
+    await assert.rejects(rate(tomorrow, 3), /Data inválida/);
+    await assert.rejects(rate(today, 6), /check constraint/);
+    await rate(older, 1);
+    await rate(yesterday, 2);
+    await rate(today, 4, true);
+    await rate(today, 5, true);
+    await mark(today, true, true);
+    await mark(today, true, true);
+    assert.deepEqual((await history(today, false)).done, [{ habit_id: habit, day: today }]);
+    assert.equal((await history(older)).rating, 1);
+    assert.deepEqual((await history(yesterday)).comparison[habit],
+      { done_days: 1, done_average: 5, missed_days: 1, missed_average: 2 });
+    await mark(yesterday, true);
+    assert.deepEqual((await history(today)).comparison[habit],
+      { done_days: 2, done_average: 3.5, missed_days: 0, missed_average: null });
+    await mark(yesterday, false);
+    await rate(yesterday, null);
+    assert.deepEqual((await history(today)).done, [{ habit_id: habit, day: today }]);
+    assert.deepEqual((await history(today)).comparison[habit],
+      { done_days: 1, done_average: 5, missed_days: 0, missed_average: null });
+    assert.deepEqual(await read(), tasksBefore);
+
+    await actAs(other);
+    try {
+      assert.deepEqual(await history(today), { habits: [], done: [], rating: null, comparison: {} });
+      await rate(today, 1);
+      await assert.rejects(mark(today, true), /indisponível/);
+      await assert.rejects(db.query("insert into public.habit_completions (habit_id, day) values ($1, $2)", [habit, today]),
+        /row-level security/);
+    } finally {
+      await actAs(owner);
+    }
+    assert.equal((await history(today)).rating, 5);
   });
 
   await t.test("faz P0 ao reagendar, preserva o horário e cancela sem pontos", async () => {

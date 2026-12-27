@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "../agenda.mjs";
 import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
+import { Habits } from "./habits";
+import { Modal } from "./modal";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -90,6 +92,7 @@ const MilestonePeriod = createContext<{ start: string; end: string; today: strin
 const views = {
   inbox: { label: "Entrada", icon: "▤" },
   today: { label: "Hoje", icon: "◷" },
+  habits: { label: "Básico que funciona", icon: "▦" },
   week: { label: "Semana", icon: "▥" },
   month: { label: "Mês", icon: "▦" },
   year: { label: "Ano", icon: "▧" },
@@ -112,26 +115,6 @@ function capitalizeTitle(title: string) {
 
 function Brand() {
   return <div className="brand"><span className="brand-mark" aria-hidden="true">✓</span>ritmo<span className="brand-dot">.</span></div>;
-}
-
-function Modal({ title, close, children, busy = false }: {
-  title: string; close: () => void; children: ReactNode; busy?: boolean;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => { ref.current?.showModal(); }, []);
-  return (
-    <dialog ref={ref} aria-labelledby={titleId} onCancel={(event) => {
-      event.preventDefault();
-      if (!busy) close();
-    }}>
-      <div className="dialog-heading">
-        <h2 id={titleId}>{title}</h2>
-        <button className="icon-button" onClick={close} disabled={busy} aria-label="Fechar">×</button>
-      </div>
-      {children}
-    </dialog>
-  );
 }
 
 function Login() {
@@ -933,7 +916,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const deletingProject = panel === "delete-project";
   const confirmingProject = deletingProject || panel === "cancel-project";
   const annual = view === "year";
-  const taskView = !milestones && view !== "projects" && view !== "categories" && view !== "reports";
+  const taskView = !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
   const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
   const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
@@ -1186,9 +1169,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           </div>
           {late.length > 0 && section("Atrasadas", late, undefined, "late")}
           {todayTasks.length > 0 && section("Tarefas de hoje", todayTasks)}
+          <Habits client={supabase!} calendar={data} onOpenDashboard={() => navigate("habits")} />
           {inbox.length > 0 && section("Entrada", inbox)}
           {section("Amanhã", tomorrowTasks, "Nenhuma tarefa agendada para amanhã.")}
         </>}
+        {data && view === "habits" && <Habits client={supabase!} calendar={data} dashboard />}
         {data && view === "categories" && (categories.length > 0 ? <ul className="tasks">
           {categories.map((category) => <li key={category.id} className="task">
             <div className="task-main">{category.name}{category.in_use && <div className="task-details">Em uso</div>}</div>

@@ -229,6 +229,30 @@ section.period-summary { padding: 20px; border: 1px solid var(--line); border-ra
 .category-report-details .task-actions { align-items: center; column-gap: 6px; }
 .category-report-details time, .report-empty { color: var(--muted); font-size: .86rem; }
 .category-report-details time { white-space: nowrap; }
+.habit-heading, .habit-dashboard-tools { justify-content: space-between; flex-wrap: wrap; }
+.habit-dashboard-tools, .habit-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 16px; }
+.habit-form > label { flex: 1 1 155px; }
+.habit-dashboard-tools { margin-block: 24px 10px; }
+.habit-legend { display: flex; flex-wrap: wrap; align-self: center; gap: 12px; color: var(--muted); font-size: .85rem; }
+.habit-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.habit-legend .habit-square { width: 21px; height: 21px; }
+.habit-table-wrap { overflow-x: auto; border-radius: 14px; margin-bottom: 14px; }
+.habit-table-wrap .habit-table { min-width: 424px; }
+.habit-table { width: 100%; border-spacing: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); font-size: .9rem; }
+.habit-table :is(th, td) { min-width: 36px; padding: 8px 4px; text-align: center; }
+.habit-table thead th { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.habit-table tbody :is(th, td) { border-top: 1px solid var(--line); }
+.habit-table tr > :first-child { min-width: 108px; padding-inline: 12px; text-align: left; overflow-wrap: anywhere; }
+.habit-table small { display: block; color: var(--muted); }
+.habit-square { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; font-weight: 700; }
+.habit-square[data-done="true"] { background: var(--green); color: white; }
+.habit-square[data-done="false"] { background: #e8e8e8; border-color: #d6d6d6; color: #565e59; }
+button.habit-square:hover { border-color: var(--ink); }
+.habit-day-fields { display: grid; gap: 12px; }
+.habit-checklist li + li { border-top: 1px solid var(--line); }
+.habit-checklist label { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 8px 13px; cursor: pointer; overflow-wrap: anywhere; }
+.habit-checklist input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--green); }
+.habit-rating { width: max-content; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 900px) {
@@ -248,6 +272,10 @@ section.period-summary { padding: 20px; border: 1px solid var(--line); border-ra
   .account { margin: 0 0 0 auto; padding: 0; border: 0; }
   .account > span { display: none; }
   .dashboard { padding: 26px 16px 40px; }
+  .habit-table-wrap .habit-table { min-width: 320px; }
+  .habit-table-wrap .habit-table :is(th, td) { min-width: 30px; padding-inline: 1px; }
+  .habit-table-wrap .habit-table tr > :first-child { min-width: 80px; padding-inline: 6px; }
+  .habit-table-wrap button.habit-square { width: 25px; height: 27px; }
   .page-heading kbd { display: none; }
   .day-tools { flex-wrap: wrap; }
   .score-card { flex-basis: 100%; }
