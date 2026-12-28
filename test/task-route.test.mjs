@@ -55,7 +55,7 @@ test("reserva a importação antes de pedir a gravação e retorna a cota do ban
 
 test("importa um lote no limite de 256 KiB e devolve os IDs na ordem", async (t) => {
   const ids = ["a4d26d0a-2a6b-4a2a-b863-38559cd7c4fd", "4b633f59-0819-472a-9cb8-f536b292c435"];
-  const tasks = ids.map((id) => ({ id, title: "Nova tarefa" }));
+  const tasks = [{ id: ids[0], title: "Nova tarefa", effort_level: 8 }, { id: ids[1], title: "Outra tarefa" }];
   const request = makeRequest(JSON.stringify({ tasks }).padEnd(256 * 1024));
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {

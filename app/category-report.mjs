@@ -2,8 +2,8 @@
 
 /** @typedef {{ id: string, name: string }} ReportCategory */
 /** @typedef {{ id: string, title: string, category_id: string, status: string }} ReportProject */
-/** @typedef {{ id: string, title: string, project_id: string | null, category_id: string | null, score_events: { day: string }[] }} ReportTask */
-/** @typedef {{ id: string, title: string, projectTitle?: string, completedOn?: string }} ReportTaskItem */
+/** @typedef {{ id: string, title: string, project_id: string | null, category_id: string | null, effort_level?: number | null, score_events: { day: string }[] }} ReportTask */
+/** @typedef {{ id: string, title: string, projectTitle?: string, effortLevel?: number | null, completedOn?: string }} ReportTaskItem */
 /** @typedef {{ id: string | null, name: string, tasks: ReportTaskItem[], projects: ReportProject[] }} CategoryReportGroup */
 
 /** @param {ReportCategory[]} categories @param {ReportProject[]} projects @param {ReportTask[]} tasks */
@@ -22,7 +22,10 @@ export function groupCategoryReport(categories, projects, tasks) {
   for (const task of tasks) {
     const project = task.project_id ? projectsById.get(task.project_id) : undefined;
     const group = groups.get(project?.category_id ?? task.category_id) ?? uncategorized;
-    group.tasks.push({ id: task.id, title: task.title, projectTitle: project?.title, completedOn: task.score_events[0]?.day });
+    group.tasks.push({
+      id: task.id, title: task.title, projectTitle: project?.title, effortLevel: task.effort_level,
+      completedOn: task.score_events[0]?.day,
+    });
   }
   const completedGroups = [...groups.values(), uncategorized].filter((group) => group.tasks.length > 0 || group.projects.length > 0);
   for (const group of completedGroups) {

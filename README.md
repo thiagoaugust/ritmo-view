@@ -2,6 +2,23 @@
 
 Gerenciador pessoal de tarefas com Entrada, Hoje, Semana, Mês e Ano. Semana, Mês e Ano mostram pontos e tarefas concluídas por prioridade, com totais do período. O detalhamento é por dia na visão Semana, por semana de segunda a domingo na visão Mês e por mês na visão Ano.
 
+## Esforço estimado
+
+Defina o esforço ao criar, editar ou refinar uma tarefa. A lista exibe a duração estimada ao lado da prioridade. Na conclusão, o nível soma ao total a mesma quantidade de pontos, de +1 no E1 a +8 no E8.
+
+| Nível | Tempo estimado |
+| --- | --- |
+| E1 | 15 min |
+| E2 | 30 min |
+| E3 | 1 h |
+| E4 | 2 h |
+| E5 | 3 h |
+| E6 | 4 h |
+| E7 | 6 h |
+| E8 | 8 h |
+
+Uma P2 com E6 rende 9 pontos no dia ou 10,5 pontos se concluída com antecedência. O multiplicador de 1,5× da conclusão antecipada é aplicado aos pontos da prioridade antes de somar o bônus de esforço.
+
 ## Configuração
 
 1. Use Node.js 22 e execute `npm ci`.
@@ -24,13 +41,14 @@ Use `POST /api/tasks` com `Authorization: Bearer <access_token>`. Use o `access_
 curl http://localhost:3000/api/tasks \
   -H "Authorization: Bearer $RITMO_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"tasks":[{"title":"Revisar anotações"},{"title":"Preparar relatório","priority":2}]}'
+  --data '{"tasks":[{"title":"Revisar anotações"},{"title":"Preparar relatório","priority":2,"effort_level":6}]}'
 ```
 
 Envie de 1 a 100 tarefas por requisição, com um corpo de até 256 KiB. `title` é obrigatório e aceita até 160 caracteres. `priority` aceita de `1` a `4` e usa `4` por padrão. `scheduled_on` usa o formato `AAAA-MM-DD` e as regras de data seguem o fuso de São Paulo. `scheduled_time` aceita `HH:MM` ou `HH:MM:SS` e requer uma data.
 
+- `effort_level` é opcional e aceita um inteiro de `1` a `8`. Omitir o campo ou enviar `null` cria a tarefa sem estimativa.
 - `status: "open"` é o padrão. Aceita agendamento a partir de hoje. Sem data, a tarefa entra em **Entrada**.
-- `status: "completed"` exige a data de conclusão em `scheduled_on`, que pode ser hoje ou qualquer dia anterior. A conclusão recebe a pontuação normal da prioridade no dia informado.
+- `status: "completed"` exige a data de conclusão em `scheduled_on`, que pode ser hoje ou qualquer dia anterior. A pontuação da prioridade e o bônus de esforço são registrados no dia informado.
 
 A resposta `200` contém `{"ids":[...]}` na ordem do envio. Para reenviar um lote sem duplicar tarefas, gere um UUID diferente no campo `id` de cada tarefa e reutilize esses UUIDs nas tentativas seguintes. Um UUID que já pertence à conta retorna o mesmo ID. Quando o `id` é omitido, a API gera um novo UUID a cada envio.
 

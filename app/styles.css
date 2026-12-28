@@ -90,7 +90,8 @@ nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .page-heading kbd { margin-inline-start: 6px; font: inherit; font-size: .75rem; color: var(--accent); }
 .date-caption { margin-top: 12px; color: var(--muted); }
 .date-caption::first-letter { text-transform: uppercase; }
-.quick-add { margin-bottom: 24px; }
+.quick-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 24px; }
+.quick-add input { flex: 1 1 200px; }
 .day-tools { display: flex; align-items: center; gap: 14px; margin-bottom: 30px; }
 .score-card {
   display: flex;
@@ -134,8 +135,7 @@ nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .milestones-heading { justify-content: space-between; flex-wrap: wrap; }
 .project-milestone { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow-wrap: anywhere; }
 .project-milestone .section-heading { margin-bottom: 8px; }
-.milestone-quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.milestone-quick-add input { flex: 1 1 200px; }
+.milestone-quick-add { margin-bottom: 10px; }
 .project-milestone-history { margin-top: 8px; }
 .project-milestone-history summary { padding-block: 8px; cursor: pointer; }
 .milestone-description { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

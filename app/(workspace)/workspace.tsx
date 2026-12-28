@@ -28,6 +28,7 @@ type Task = {
   id: string;
   title: string;
   priority: number | null;
+  effort_level: number | null;
   scheduled_on: string | null;
   scheduled_time: string | null;
   project_id: string | null;
@@ -69,6 +70,7 @@ type Mutation = {
   expected_version?: number;
   task_title?: string;
   task_priority?: number;
+  task_effort_level?: number;
   task_date?: string | null;
   task_time?: string | null;
   task_project_id?: string;
@@ -80,6 +82,8 @@ type Milestone = { id: string; title: string; occurred_on: string; sentiment: "g
 type MilestoneDetail = Milestone & { description: string | null; version: number };
 
 const maxMilestoneDescription = 4000;
+const effortLabels = ["E1 · 15 min", "E2 · 30 min", "E3 · 1 h", "E4 · 2 h",
+  "E5 · 3 h", "E6 · 4 h", "E7 · 6 h", "E8 · 8 h"];
 const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
@@ -177,6 +181,13 @@ function CategorySelect({ categories, value, required }: { categories: Category[
   </select></label>;
 }
 
+function TaskEffortSelect({ value, disabled }: { value?: number | null; disabled: boolean }) {
+  return <label>Esforço estimado<select name="effort" defaultValue={value ?? 0} disabled={disabled}>
+    <option value={0}>Sem estimativa</option>
+    {effortLabels.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
+  </select></label>;
+}
+
 function TaskEditor({ editor, categories, today, defaultDate, busy, error, close, save }: {
   editor: Editor; today: string; defaultDate: string; busy: boolean; error: string;
   categories: Category[];
@@ -197,6 +208,7 @@ function TaskEditor({ editor, categories, today, defaultDate, busy, error, close
     }
     const enteredTitle = String(form.get("title") ?? "").trim();
     const taskTitle = mode === "new" ? capitalizeTitle(enteredTitle) : enteredTitle;
+    const effortLevel = Number(form.get("effort"));
     taskId.current ??= task?.id ?? crypto.randomUUID();
     void save({
       action: mode === "new" ? "create" : mode,
@@ -204,6 +216,7 @@ function TaskEditor({ editor, categories, today, defaultDate, busy, error, close
       expected_version: task?.version,
       task_title: mode === "reschedule" ? undefined : taskTitle,
       task_priority: mode === "reschedule" ? undefined : Number(form.get("priority") ?? 4),
+      task_effort_level: mode === "edit" ? effortLevel : effortLevel || undefined,
       task_date: date || null,
       task_time: date ? String(form.get("time") ?? "") || null : null,
     });
@@ -226,6 +239,7 @@ function TaskEditor({ editor, categories, today, defaultDate, busy, error, close
           {task?.project_id && task.priority === null && <option value="" disabled>Escolha a prioridade</option>}
           <option value="1">P1 · Alta</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4 · Baixa</option>
         </select></label>}
+        {(mode === "new" || mode === "edit") && <TaskEffortSelect value={task?.effort_level} disabled={busy} />}
         {error && <p role="alert" className="error">{error}</p>}
         <div className="dialog-actions"><button className="secondary" type="button" onClick={close} disabled={busy}>Voltar</button>
           <button className="primary" disabled={busy}>{mode === "reschedule" ? "Reagendar como P0" : "Salvar tarefa"}</button></div>
@@ -407,7 +421,7 @@ async function readCompletedTasks(signal: AbortSignal) {
   const tasks: ReportTask[] = [];
   let cursor: string | undefined;
   for (;;) {
-    const query = supabase!.from("tasks").select("id,title,project_id,category_id,score_events(day)")
+    const query = supabase!.from("tasks").select("id,title,project_id,category_id,effort_level,score_events(day)")
       .eq("status", "completed").eq("score_events.kind", "completed")
       .order("id").limit(500).abortSignal(signal);
     if (cursor) query.gt("id", cursor);
@@ -465,7 +479,10 @@ function CategoryReport({ snapshot, openProject, confirmDelete, busy }: {
             <div>
               <h2>Tarefas concluídas</h2>
               {group.tasks.length ? <ul className="score-list">{group.tasks.map((task) => <li key={task.id}>
-                <span>{task.title}{task.projectTitle && <small>{task.projectTitle}</small>}</span>
+                <span>{task.title}
+                  {task.projectTitle && <small>{task.projectTitle}</small>}
+                  {task.effortLevel != null && <small>{effortLabels[task.effortLevel - 1]}</small>}
+                </span>
                 <div className="task-actions">
                   {task.completedOn && <time dateTime={task.completedOn}>{shortDate.format(asDate(task.completedOn))}</time>}
                   {!archivedTaskIds.has(task.id) && <button type="button" className="text-button danger" disabled={busy}
@@ -770,7 +787,9 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const lastSnapshotRequest = useRef(0);
   const writing = useRef(false);
   const quickTaskInput = useRef<HTMLInputElement>(null);
-  const pendingQuickTask = useRef<{ id: string; title: string; date: string | null; projectId?: string; milestoneId?: string } | null>(null);
+  const pendingQuickTask = useRef<{
+    id: string; title: string; date: string | null; effortLevel?: number; projectId?: string; milestoneId?: string;
+  } | null>(null);
 
   const refresh = useCallback(async () => {
     const current = ++request.current;
@@ -937,16 +956,19 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     event.preventDefault();
     if (!canCreate || writing.current || !data) return;
     const form = event.currentTarget;
-    const title = capitalizeTitle(String(new FormData(form).get("title") ?? "").trim());
+    const fields = new FormData(form);
+    const title = capitalizeTitle(String(fields.get("title") ?? "").trim());
     if (!title) return;
     const date = view === "today" ? data.today : null;
+    const effortLevel = Number(fields.get("effort")) || undefined;
     const previous = pendingQuickTask.current;
-    const task = previous?.title === title && previous.date === date && previous.projectId === quickProjectId && previous.milestoneId === milestoneId
-      ? previous : { id: crypto.randomUUID(), title, date, projectId: quickProjectId, milestoneId };
+    const task = previous?.title === title && previous.date === date && previous.effortLevel === effortLevel &&
+      previous.projectId === quickProjectId && previous.milestoneId === milestoneId
+      ? previous : { id: crypto.randomUUID(), title, date, effortLevel, projectId: quickProjectId, milestoneId };
     pendingQuickTask.current = task;
 
     if (await mutate({
-      action: "create", task_id: task.id, task_title: title, task_date: date,
+      action: "create", task_id: task.id, task_title: title, task_date: date, task_effort_level: effortLevel,
       task_project_id: quickProjectId, task_project_milestone_id: milestoneId, task_priority: quickProjectId ? undefined : 4,
     })) {
       pendingQuickTask.current = null;
@@ -963,6 +985,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         placeholder={milestone ? "Adicionar tarefa ao marco" : "Digite uma tarefa e pressione Enter"}
         autoFocus={!milestone} autoComplete="off" enterKeyHint="send"
         maxLength={160} pattern={".*\\S.*"} required readOnly={busy} />
+      <TaskEffortSelect disabled={busy} />
       {milestone && <button className="secondary" disabled={busy}>Adicionar tarefa</button>}
     </form>;
   }
@@ -1070,6 +1093,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             <span>{task.title}</span>
             <div className="task-details">
               {task.priority !== null && <span className={"priority priority-" + task.priority}>P{task.priority}</span>}
+              {task.effort_level != null && <span>{effortLabels[task.effort_level - 1]}</span>}
               {date && (overdue || selectedProject) && <time dateTime={date}>{shortDate.format(asDate(date))}</time>}
               {task.scheduled_time && <span>{task.scheduled_time.slice(0, 5)}</span>}
               {task.priority === 0 && <span>Reagendada</span>}
@@ -1357,7 +1381,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         <p className="score-total"><strong>{total}</strong> {total === "1" ? "ponto" : "pontos"}</p>
         <p>{scores.filter((score) => score.kind === "completed").length} concluídas · {scores.filter((score) => score.kind === "refined").length} refinadas</p>
         {scores.length ? <ul className="score-list">{scores.map((score) => <li key={score.task_id + score.kind}>
-          <span>{score.title}<small>{score.kind === "refined" ? "Refinada" : score.early ? "Concluída com antecedência · 1,5×" : "Concluída"}</small></span>
+          <span>{score.title}<small>{score.kind === "refined" ? "Refinada" : score.early ? "Concluída com antecedência · 1,5× na base" : "Concluída"}</small></span>
           <strong>+{points.format(score.half_points / 2)}</strong>
         </li>)}</ul> : <p className="empty">As tarefas concluídas e refinadas aparecem aqui.</p>}
       </Modal>}

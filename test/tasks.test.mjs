@@ -49,6 +49,10 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261223000013_ritmo_archive_projects.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261227000000_ritmo_project_milestones.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261227232257_ritmo_habits.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000000_ritmo_task_effort.sql", import.meta.url), "utf8"));
+  const overdueWithEffort = randomUUID();
+  await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
+    [overdueWithEffort, owner, yesterday]);
   const habit = randomUUID();
   const [{ older }] = (await db.query("select ($1::date - 8)::text as older", [today])).rows;
   await db.query("insert into public.habits (user_id, id, title, started_on) values ($1, $2, 'Dormir 8 horas', $3)",
@@ -141,10 +145,40 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.equal(snapshot.scores.some((event) => event.task_id === abandoned), false);
     const rescheduled = snapshot.tasks.find((task) => task.id === overdue);
     assert.equal(rescheduled.priority, 0);
+    assert.equal(rescheduled.effort_level, null);
     assert.equal(rescheduled.scheduled_on, today);
     assert.equal(rescheduled.scheduled_time, "10:00:00");
     await write("complete", overdue, 2);
     assert.equal((await read()).scores.find((event) => event.task_id === overdue).half_points, 10);
+  });
+
+  await t.test("salva e limpa esforço, preserva no reagendamento e soma o bônus à conclusão", async () => {
+    const id = randomUUID();
+    const writeEffort = (action, version, date, effort) =>
+      db.query("select public.ritmo_task($1, $2, $3, 'Relatório', 2, $4, task_effort_level => $5)",
+        [action, id, version, date, effort]);
+    const currentTask = async () => (await read()).tasks.find((task) => task.id === id);
+
+    await assert.rejects(writeEffort("create", null, today, 9), /Escolha um esforço/);
+    await writeEffort("create", null, today, 1);
+    assert.equal((await currentTask()).effort_level, 1);
+    await write("edit", id, 1, "Relatório", 2, today);
+    assert.equal((await currentTask()).effort_level, 1);
+    await writeEffort("edit", 2, today, 0);
+    assert.equal((await currentTask()).effort_level, null);
+    await assert.rejects(writeEffort("edit", 2, today, 8), /foi alterada/);
+    await writeEffort("edit", 3, tomorrow, 8);
+    assert.equal((await currentTask()).effort_level, 8);
+    await write("complete", id, 4);
+    await write("complete", id, 4);
+    const completed = (await read()).scores.filter((event) => event.task_id === id);
+    assert.deepEqual(completed.map(({ half_points, early }) => [half_points, early]), [[25, true]]);
+
+    await write("reschedule", overdueWithEffort, 1, null, null, today);
+    const rescheduled = (await read()).tasks.find((task) => task.id === overdueWithEffort);
+    assert.deepEqual([rescheduled.priority, rescheduled.effort_level], [0, 7]);
+    await write("complete", overdueWithEffort, 2);
+    assert.equal((await read()).scores.find((event) => event.task_id === overdueWithEffort).half_points, 24);
   });
 
   await t.test("cancela tarefas abertas com ou sem data", async () => {
@@ -195,21 +229,27 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.equal((await read()).tasks.some((task) => task.id === rollbackId), false);
 
     const completedId = randomUUID();
-    const [scheduledId, inboxId, importedId] = await createTasks([
-      { id, title: " Planejar a semana ", priority: 2, scheduled_on: tomorrow, scheduled_time: "09:00" },
-      { title: "Revisar anotações" },
+    const completedWithEffort = randomUUID();
+    const [scheduledId, inboxId, importedId, importedWithEffort] = await createTasks([
+      { id, title: " Planejar a semana ", priority: 2, effort_level: 8, scheduled_on: tomorrow, scheduled_time: "09:00" },
+      { title: "Revisar anotações", effort_level: null },
       { id: completedId, title: " Organizar arquivos ", priority: 2, scheduled_on: yesterday, scheduled_time: "10:30", status: "completed" },
+      { id: completedWithEffort, title: "Revisar agenda", priority: 2, effort_level: 1, scheduled_on: yesterday, status: "completed" },
     ]);
     assert.equal(scheduledId, id);
     assert.equal(importedId, completedId);
+    assert.equal(importedWithEffort, completedWithEffort);
     assert.deepEqual(await createTasks([{ id, title: "Reenvio", scheduled_on: yesterday }, { id: inboxId, title: "Reenvio" }]), [id, inboxId]);
     assert.deepEqual(await createTasks([{ id: completedId, title: "Reenvio", scheduled_on: today, status: "completed" }]), [completedId]);
+    assert.deepEqual(await createTasks([
+      { id: completedWithEffort, title: "Revisar agenda", priority: 2, effort_level: 1, scheduled_on: yesterday, status: "completed" },
+    ]), [completedWithEffort]);
     const { tasks, scores } = await read();
     assert.equal(tasks.some((task) => task.id === completedId), false);
     assert.equal(scores.some((score) => score.task_id === completedId), false);
     assert.deepEqual(tasks.filter((task) => [id, inboxId].includes(task.id)).map((task) =>
-      [task.title, task.priority, task.scheduled_on, task.scheduled_time]).sort(), [
-      ["Planejar a semana", 2, tomorrow, "09:00:00"], ["Revisar anotações", 4, null, null],
+      [task.title, task.priority, task.scheduled_on, task.scheduled_time, task.effort_level]).sort(), [
+      ["Planejar a semana", 2, tomorrow, "09:00:00", 8], ["Revisar anotações", 4, null, null, null],
     ]);
     assert.deepEqual((await db.query(
       "select status, scheduled_on::text, scheduled_time::text from public.tasks where id = $1", [completedId],
@@ -217,6 +257,10 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.deepEqual((await db.query(
       "select kind, day::text, title, half_points, early from public.score_events where task_id = $1", [completedId],
     )).rows, [{ kind: "completed", day: yesterday, title: "Organizar arquivos", half_points: 6, early: false }]);
+    assert.deepEqual((await db.query(
+      "select t.effort_level, e.half_points, e.day::text from public.tasks t join public.score_events e on e.task_id = t.id where t.id = $1",
+      [completedWithEffort],
+    )).rows, [{ effort_level: 1, half_points: 8, day: yesterday }]);
 
     for (const scheduled_on of [null, tomorrow]) {
       await assert.rejects(createTasks([{ title: "Concluída", scheduled_on, status: "completed" }]), /data de hoje ou anterior/);
@@ -226,6 +270,12 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
       { id: rollbackId, title: "Conclusão a reverter", scheduled_on: yesterday, status: "completed" },
       { title: "Prioridade inválida", priority: 0, scheduled_on: today, status: "completed" },
     ]), /prioridade entre P1 e P4/);
+    for (const effort_level of [0, 9, 1.5, "4"]) {
+      await assert.rejects(createTasks([
+        { id: rollbackId, title: "Conclusão a reverter", scheduled_on: yesterday, status: "completed" },
+        { title: "Esforço inválido", effort_level },
+      ]), { code: "22023", message: /tarefa 2/i });
+    }
     assert.deepEqual((await db.query("select id from public.tasks where id = $1", [rollbackId])).rows, []);
     assert.deepEqual((await db.query("select task_id from public.score_events where task_id = $1", [rollbackId])).rows, []);
 
@@ -245,7 +295,8 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     const project = randomUUID();
     const first = randomUUID();
     const second = randomUUID();
-    const projectTask = (id) => db.query("select public.ritmo_task('create', $1, task_title => 'Tarefa do projeto', task_project_id => $2)", [id, project]);
+    const projectTask = (id) => db.query(
+      "select public.ritmo_task('create', $1, task_title => 'Tarefa do projeto', task_project_id => $2, task_effort_level => 2)", [id, project]);
     const detail = async () => (await db.query("select public.ritmo_snapshot($1) as data", [project])).rows[0].data;
 
     await db.query("select public.ritmo_category('create', $1, ' Curso ')", [category]);
@@ -260,15 +311,15 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await projectTask(second);
     await projectTask(second);
     assert.deepEqual((await detail()).tasks.filter((task) => task.project_id === project).map((task) =>
-      [task.id, task.scheduled_on, task.priority, task.category_id]), [[second, null, null, null]]);
+      [task.id, task.scheduled_on, task.priority, task.category_id, task.effort_level]), [[second, null, null, null, 2]]);
     await assert.rejects(write("edit", second, 1, "Sem data", 1), /Informe uma data/);
     await assert.rejects(db.query("select public.ritmo_task('categorize', $1, 1, task_category_id => $2)", [second, category]), /categoria do projeto/);
-    await write("edit", second, 1, "Refinada", 1, tomorrow);
+    await db.query("select public.ritmo_task('edit', $1, 1, 'Refinada', 1, $2, task_effort_level => 6)", [second, tomorrow]);
     const scheduled = await detail();
     assert.equal(scheduled.projects.find((item) => item.id === project).status, "in_progress");
     assert.deepEqual(scheduled.project_history.map(({ status }) => status), ["canceled"]);
     const refined = scheduled.tasks.find((task) => task.id === second);
-    assert.deepEqual([refined.project_id, refined.scheduled_on, refined.priority], [project, tomorrow, 1]);
+    assert.deepEqual([refined.project_id, refined.scheduled_on, refined.priority, refined.effort_level], [project, tomorrow, 1, 6]);
 
     const last = randomUUID();
     await projectTask(last);
@@ -284,7 +335,8 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
       [first, "canceled"], [second, "completed"], [last, "canceled"],
     ]);
     assert.equal(finished.tasks.some((task) => task.project_id === project), false);
-    assert.deepEqual(finished.scores.filter((event) => event.task_id === second).map((event) => event.kind), ["refined", "completed"]);
+    assert.deepEqual(finished.scores.filter((event) => event.task_id === second).map(({ kind, half_points }) =>
+      [kind, half_points]), [["refined", 2], ["completed", 24]]);
     assert.equal(finished.categories.find((item) => item.id === category).in_use, true);
     assert.deepEqual((await read()).project_history, []);
     await assert.rejects(db.query("select public.ritmo_category('delete', $1)", [category]), /vinculada/);
