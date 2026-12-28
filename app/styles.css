@@ -52,7 +52,7 @@ aside {
 }
 .brand-dot { color: #527b42; }
 nav { display: grid; gap: 5px; }
-nav button, nav a {
+nav button, nav a, .nav-reports summary {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -67,9 +67,14 @@ nav button, nav a {
   font-weight: 600;
 }
 .nav-icon { font-size: 1.1rem; }
-nav [aria-current], nav button:hover, nav a:hover { background: #dce5d5; }
+nav [aria-current], nav button:hover, nav a:hover, .nav-reports summary:hover { background: #dce5d5; }
 nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .nav-count { margin-left: auto; font-size: .82rem; }
+.nav-reports summary { cursor: pointer; }
+.nav-reports summary::-webkit-details-marker { display: none; }
+.nav-chevron { margin-inline-start: auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.nav-reports[open] .nav-chevron { transform: rotate(45deg); }
+.nav-submenu { display: grid; gap: 5px; margin-inline-start: 20px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
 .account {
   display: flex;
   flex-wrap: wrap;
@@ -358,6 +363,8 @@ button.habit-square:hover { border-color: var(--ink); }
   .brand-mark { width: 29px; height: 29px; margin-right: 6px; }
   nav { display: flex; flex-wrap: wrap; order: 2; width: 100%; }
   nav button, nav a { flex: 1 0 auto; gap: 4px; justify-content: center; padding-inline: 6px; }
+  .nav-reports { width: 100%; }
+  .nav-submenu { display: flex; flex-wrap: wrap; margin-inline-start: 12px; }
   .nav-icon { display: none; }
   .nav-count { margin-left: 0; }
   .account { margin: 0 0 0 auto; padding: 0; border: 0; }

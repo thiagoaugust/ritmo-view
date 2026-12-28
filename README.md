@@ -78,3 +78,11 @@ O script envia a lista `tasks` do arquivo e imprime os IDs devolvidos pela API. 
 ## Verificação
 
 `npm test` aplica as migrações em PostgreSQL embarcado para verificar pontuação, reagendamento, cancelamento, gravação em lote, repetição de solicitações e isolamento entre contas. `npm run typecheck` verifica os tipos. `npm run build` gera a versão de produção.
+
+`GET /api/health` retorna HTTP 200 com `status: "ok"` e `version` igual à versão do aplicativo. O GitHub Actions valida esse endpoint na URL gerada pela Vercel e compara a versão com a do `package.json` usado no build.
+
+```sh
+npm run validate:deploy -- https://url-do-deploy.vercel.app
+```
+
+Para uma URL `.vercel.app` protegida, disponibilize o segredo de automação como `VERCEL_AUTOMATION_BYPASS_SECRET` no ambiente do script ou nos secrets do GitHub Actions. [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)

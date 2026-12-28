@@ -8,6 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test",
+    "validate:deploy": "node .github/scripts/validate-deploy.mjs",
     "test:api": "powershell.exe -NoProfile -File scripts/test-api.ps1"
   },
   "dependencies": {

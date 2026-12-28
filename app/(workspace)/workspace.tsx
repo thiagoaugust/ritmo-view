@@ -106,6 +106,8 @@ const views = {
   reports: { label: "Relatórios", icon: "▩" },
 };
 type View = keyof typeof views;
+const mainViews = ["inbox", "today", "projects", "habits"] as const;
+const reportViews = ["week", "month", "year", "reports"] as const;
 const periodTotalLabels = { week: "Total da semana", month: "Total do mês", year: "Total do ano" };
 const projectStatuses = { not_started: "Não iniciado", in_progress: "Em andamento", completed: "Concluído", canceled: "Cancelado" };
 const milestoneSentiments = { good: "Bom", bad: "Ruim" };
@@ -1129,21 +1131,31 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     </section>;
   }
 
+  function navButton(name: View) {
+    return <button key={name} aria-current={view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
+      <span className="nav-icon" aria-hidden="true">{views[name].icon}</span> {views[name].label}
+      {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
+    </button>;
+  }
+
   return (
     <div className="workspace">
       <aside>
         <Brand />
         <nav aria-label="Principal">
-          {(Object.keys(views) as View[]).map((name) => (
-            <button key={name} aria-current={view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
-              <span className="nav-icon" aria-hidden="true">{views[name].icon}</span> {views[name].label}
-              {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
-            </button>
-          ))}
+          {mainViews.map(navButton)}
           <Link href={milestonesPath} aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
             onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
-            <span className="nav-icon" aria-hidden="true">✦</span> Marcos e feitos
+            <span className="nav-icon" aria-hidden="true">✦</span> Marcos e Feitos
           </Link>
+          {navButton("categories")}
+          <details className="nav-reports">
+            <summary>
+              <span className="nav-icon" aria-hidden="true">{views.reports.icon}</span> {views.reports.label}
+              <span className="nav-chevron" aria-hidden="true" />
+            </summary>
+            <div className="nav-submenu">{reportViews.map(navButton)}</div>
+          </details>
         </nav>
         <div className="account"><span title={email}>{email}</span><button className="text-button" onClick={() => void signOut()}>Sair</button></div>
       </aside>
