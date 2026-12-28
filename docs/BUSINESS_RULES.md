@@ -12,3 +12,9 @@
 - Cancelar tarefa ou projeto preserva pontos e histórico. Excluir uma tarefa concluída apaga seus pontos. Excluir o projeto propaga a remoção às tarefas, aos seus pontos e aos marcos do projeto.
 - As condições de encerramento, o efeito de engavetar e a data de conclusão estão em [Projetos](features/projetos.md). Para atribuição de categoria e restrição de exclusão, veja [Categorias](features/categorias.md).
 - A comparação de notas de [Hábitos](features/habitos.md) e os registros de [Marcos e feitos](features/marcos-e-feitos.md) mantêm indicadores próprios. As visões de [agenda e pontuação](features/agenda-pontuacao.md) agregam apenas eventos de tarefas.
+
+## Treinos
+
+- Uma sessão nasce Planejada. Edição, início e reagendamento partem desse estado. Planejado e Em andamento podem passar para Não realizado ou Cancelado. Registrar ou corrigir a execução define Concluído ou Parcialmente concluído e preserva a prescrição. O dia efetivo é informado pelo usuário e deve ser de hoje ou anterior em `America/Sao_Paulo`. Valores ausentes ficam nulos e zero é um valor informado.
+- Reagendado vem de um evento de reagendamento que permanece válido. A operação conserva UUID e estado. A agenda original e a anterior ficam no histórico.
+- Desfazer é uma nova alteração e exige a versão atual e o último evento elegível da sessão. Uma execução registrada impede a reversão. Um vínculo dependente à sessão ativa impede desfazer sua criação. A reversão de criação retira a sessão da agenda e mantém o histórico acessível pelo UUID. O próprio evento de reversão encerra essa sequência de reversão.

@@ -52,11 +52,11 @@ As sessões compartilham arquivos de migração, testes e documentação. Use a 
 
 Consulte [Banco](DATABASE.md), [API](API.md), `supabase/migrations/20261228000000_ritmo_task_effort.sql` e `test/tasks.test.mjs`.
 
-- [ ] Criar migração do núcleo esportivo. Sessão com UUID, modalidade, nome, data, horário opcional, duração e PSE previstas, objetivo, status, observações, orientações, justificativa, origem, criação, atualização e versão. O vínculo a ciclo entra em 2A. Permitir mais de uma sessão no mesmo dia.
-- [ ] Separar a execução da prescrição. Gravar data e hora efetivas, duração, PSE e observações realizadas na execução vinculada.
-- [ ] Implementar estados Planejado, Em andamento, Concluído, Parcialmente concluído, Não realizado e Cancelado. Reagendado é um rótulo derivado de evento, com data original e anterior recuperáveis e UUID preservado.
-- [ ] Expor leitura e as escritas iniciais. Registrar alvo, origem declarada, horário, motivo, versões e dados suficientes para reverter as mudanças. Desfazer gera outro evento e falha se sobrescrever execução, versão posterior ou vínculo dependente. Limitar a exposição de dados sensíveis no histórico.
-- [ ] Exercitar o SQL com PGlite seguindo a estrutura atual. Cobrir isolamento entre duas contas, bloqueio de anônimo, vínculo inválido, versões divergentes, reenvio idempotente, rollback e reversão. Atualizar a sequência de migrações exercitada pelo teste de tarefas.
+- [x] Criar migração do núcleo esportivo. Sessão com UUID, modalidade, nome, data, horário opcional, duração e PSE previstas, objetivo, status, observações, orientações, justificativa, origem, criação, atualização e versão. O vínculo a ciclo entra em 2A. Permitir mais de uma sessão no mesmo dia.
+- [x] Separar a execução da prescrição. Gravar data e hora efetivas, duração, PSE e observações realizadas na execução vinculada.
+- [x] Implementar estados Planejado, Em andamento, Concluído, Parcialmente concluído, Não realizado e Cancelado. Reagendado é um rótulo derivado de evento, com data original e anterior recuperáveis e UUID preservado.
+- [x] Expor leitura e as escritas iniciais. Registrar alvo, origem declarada, horário, motivo, versões e dados suficientes para reverter as mudanças. Desfazer gera outro evento e falha se sobrescrever execução, versão posterior ou vínculo dependente. Limitar a exposição de dados sensíveis no histórico.
+- [x] Exercitar o SQL com PGlite seguindo a estrutura atual. Cobrir isolamento entre duas contas, bloqueio de anônimo, vínculo inválido, versões divergentes, reenvio idempotente, rollback e reversão. Atualizar a sequência de migrações exercitada pelo teste de tarefas.
 
 ### Aceite de 1A
 
@@ -208,3 +208,4 @@ Acrescente uma linha ao fim de cada sessão. Indique arquivos ou contratos útei
 | Sessão | Estado | Arquivos e decisões | Verificações | Pendência ou próxima sessão |
 | --- | --- | --- | --- | --- |
 | Planejamento | Registrado para revisão | `docs/PLANO-TREINOS.md` | Diagnóstico por leitura do checkout | 1A, quando solicitada |
+| 1A | Concluída no checkout | `supabase/migrations/20261228000001_ritmo_training.sql`, `test/tasks.test.mjs`, `docs/features/treinos.md`, `docs/INDEX.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/BUSINESS_RULES.md`, `docs/CHANGELOG.md`, `README.md` e este plano. `ritmo_training` grava com versão e UUID da operação. `ritmo_training_history` expõe a agenda e os metadados de cada versão. | `npm.cmd test -- test/tasks.test.mjs` passou (19 testes). `npm.cmd test` passou (47 testes). `npm.cmd run typecheck` e `git diff --check` passaram. | 1B — Frontend e acesso do Codex. Aplicação da migração e integração com Supabase de teste ficam para 1B. O teste de build faz parte do aceite final. |

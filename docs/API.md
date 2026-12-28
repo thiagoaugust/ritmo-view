@@ -47,5 +47,22 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_delete_project`, `ritmo_delete_completed_task` | Excluir projeto ou tarefa concluída | [Engavetamento](../supabase/migrations/20261223000013_ritmo_archive_projects.sql) |
 | `ritmo_milestones(start_on, end_on)` | Listar registros pessoais no intervalo, sem carregar descrição | [Registros pessoais](../supabase/migrations/20261223000005_ritmo_milestones.sql) |
 | `ritmo_habit_snapshot`, `ritmo_set_habit_done`, `ritmo_set_day_rating` | Ler painel e dia selecionado, gravar marcação ou nota | [Hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) |
+| `ritmo_training`, `ritmo_training_history` | Gravar sessão e execução, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
+
+### Treinos
+
+`ritmo_training` recebe `action`, `session_id` e `operation_id` (UUIDs gerados pelo cliente), `origin` (`interface` ou `codex`), `expected_version` (obrigatória após `create`), `data` (objeto, padrão `{}`), `reason` (texto opcional, até 4.000 caracteres) e `undo_operation_id` (UUID do evento, obrigatório em `undo`). O banco identifica a conta pela sessão autenticada. A origem é declarada pelo cliente.
+
+| `action` | Campos de `data` |
+| --- | --- |
+| `create` | Obrigatórios `modality`, `name` e `scheduled_on`. Opcionais `scheduled_time`, `planned_duration_minutes`, `planned_pse`, `objective`, `notes`, `instructions`, `justification` |
+| `edit` | Campos de `create` exceto `scheduled_on` e `scheduled_time`. Omitir mantém o valor. `null` limpa um campo opcional |
+| `reschedule` | `scheduled_on` obrigatório. `scheduled_time` omitido ou `null` deixa a sessão sem horário |
+| `record_execution` | `status` (`completed` ou `partially_completed`) e `performed_on` obrigatórios. `performed_time`, `duration_minutes`, `pse` e `notes` opcionais. Uma correção substitui a execução e deixa os campos opcionais omitidos como ausentes |
+| `start`, `miss`, `cancel`, `undo` | `{}` |
+
+Use `YYYY-MM-DD` para datas e `HH:MM` ou `HH:MM:SS` para horários. O nome aceita até 160 caracteres. Os demais textos da prescrição e execução aceitam até 4.000. Durações usam minutos inteiros de 0 a 10.080 e PSE aceita valores de 0 a 10. Modalidades e consultas estão na [ficha de Treinos](features/treinos.md).
+
+A resposta `{ session_id, operation_id, version }` identifica a versão gravada. Após timeout, reenvie a mesma operação com os mesmos argumentos para recuperar a resposta original. Alterar os argumentos com o mesmo `operation_id` é inválido. Em `409` (`PT409`), releia o estado antes de decidir se cabe uma nova operação. A projeção de `ritmo_training_history(session_id)` retorna ação, origem, horário do evento, versões, agenda anterior e posterior, `undoes_operation_id` e `is_effective_reschedule`.

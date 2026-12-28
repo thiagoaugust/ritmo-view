@@ -4,6 +4,8 @@
 
 Gerenciador pessoal de tarefas com Entrada, Hoje, Semana, Mês e Ano. Semana, Mês e Ano mostram pontos e tarefas concluídas por prioridade, com totais do período. O detalhamento é por dia na visão Semana, por semana de segunda a domingo na visão Mês e por mês na visão Ano.
 
+O banco também inclui o [núcleo de Treinos](docs/features/treinos.md) para armazenar prescrições, execuções e histórico esportivo.
+
 ## Esforço estimado
 
 Defina o esforço ao criar, editar ou refinar uma tarefa. A lista exibe a duração estimada ao lado da prioridade. Na conclusão, o nível soma ao total a mesma quantidade de pontos, de +1 no E1 a +8 no E8.

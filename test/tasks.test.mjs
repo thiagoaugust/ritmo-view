@@ -50,6 +50,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261227000000_ritmo_project_milestones.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261227232257_ritmo_habits.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000000_ritmo_task_effort.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000001_ritmo_training.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -744,5 +745,144 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await assert.rejects(write("create", first.id, null, first.title, 4), { code: "PT429" });
     await actAs(other);
     assert.deepEqual(await createTasks([first]), [first.id]);
+  });
+
+  await t.test("prescreve, reagenda e registra execução com versões e reenvios", async () => {
+    await actAs(owner);
+    const run = randomUUID();
+    const strength = randomUUID();
+    const writeTraining = async (action, session, version, data = {}, operation = randomUUID(), undo = null, reason = null) =>
+      (await db.query("select public.ritmo_training($1, $2, $3, 'codex', $4, $5, $6, $7) as result",
+        [action, session, operation, version, data, reason, undo])).rows[0].result;
+    const history = async (session) => (await db.query(`
+      select coalesce(jsonb_agg(event order by version_after), '[]') as events
+      from public.ritmo_training_history($1) event
+    `, [session])).rows[0].events;
+    const prescription = { modality: "running", name: "Rodagem leve", scheduled_on: today, scheduled_time: "08:00",
+      planned_duration_minutes: 40, planned_pse: 5.5, objective: "Base", notes: "Nota fictícia" };
+    const created = await writeTraining("create", run, null, prescription);
+    await writeTraining("create", strength, null, { modality: "strength", name: "Musculação", scheduled_on: today });
+    assert.equal((await db.query("select id from public.training_sessions where scheduled_on = $1", [today])).rows.length, 2);
+
+    const reschedule = randomUUID();
+    const changeDate = (date) => writeTraining("reschedule", run, 1, { scheduled_on: date }, reschedule, null, "Motivo fictício");
+    const result = await changeDate(tomorrow);
+    assert.deepEqual(result, { session_id: run, operation_id: reschedule, version: 2 });
+    assert.deepEqual(await changeDate(tomorrow), result);
+    assert.equal((await history(run))[1].is_effective_reschedule, true);
+    await assert.rejects(changeDate(future), { code: "22023" });
+    await assert.rejects(writeTraining("edit", run, 1, { name: "Edição antiga" }), { code: "PT409" });
+    await assert.rejects(writeTraining("undo", run, 2, {}, randomUUID(), created.operation_id), { code: "PT409" });
+
+    const reversal = randomUUID();
+    const reverseDate = () => writeTraining("undo", run, 2, {}, reversal, reschedule);
+    assert.equal((await reverseDate()).version, 3);
+    assert.equal((await reverseDate()).version, 3);
+    assert.deepEqual(await changeDate(tomorrow), result);
+    const events = await history(run);
+    assert.equal(events[1].is_effective_reschedule, false);
+    assert.deepEqual(events.map((event) => [event.action, event.version_before, event.version_after,
+      event.scheduled_on_before, event.scheduled_on_after, event.undoes_operation_id]), [
+      ["create", null, 1, null, today, null], ["reschedule", 1, 2, today, tomorrow, null],
+      ["undo", 2, 3, tomorrow, today, reschedule],
+    ]);
+    assert.equal(events[2].scheduled_time_after, "08:00:00");
+    assert.equal(events[1].origin, "codex");
+    assert.ok(events[1].occurred_at);
+    for (const field of ["reason", "previous_values", "previous_execution", "request_digest"]) assert.ok(!(field in events[1]));
+
+    const execution = { status: "partially_completed", performed_on: yesterday, performed_time: "07:15",
+      duration_minutes: 0, pse: 0, notes: "Resultado fictício" };
+    await writeTraining("start", run, 3);
+    await assert.rejects(writeTraining("record_execution", run, 4, { ...execution, performed_on: tomorrow }), { code: "22023" });
+    const recorded = await writeTraining("record_execution", run, 4, execution);
+    assert.equal(recorded.version, 5);
+    const detail = async () => (await db.query(`
+      select s.id, s.scheduled_on::text, s.scheduled_time::text, s.planned_duration_minutes, s.planned_pse, s.status,
+        x.performed_on::text, x.performed_time::text, x.duration_minutes, x.pse, x.notes
+      from public.training_sessions s join public.training_executions x on x.user_id = s.user_id and x.session_id = s.id
+      where s.id = $1
+    `, [run])).rows[0];
+    assert.deepEqual(await detail(), { id: run, scheduled_on: today, scheduled_time: "08:00:00", planned_duration_minutes: 40,
+      planned_pse: "5.5", status: "partially_completed", performed_on: yesterday, performed_time: "07:15:00",
+      duration_minutes: 0, pse: "0", notes: "Resultado fictício" });
+    await assert.rejects(writeTraining("undo", run, 5, {}, randomUUID(), recorded.operation_id), /execução registrada/);
+    await writeTraining("record_execution", run, 5, { status: "completed", performed_on: yesterday, duration_minutes: 35 });
+    const corrected = await detail();
+    assert.deepEqual([corrected.status, corrected.duration_minutes, corrected.pse], ["completed", 35, null]);
+
+    const missed = await writeTraining("miss", strength, 1);
+    const status = async (session) => (await db.query("select status from public.training_sessions where id = $1", [session])).rows[0]?.status;
+    assert.equal(await status(strength), "not_done");
+    await writeTraining("undo", strength, 2, {}, randomUUID(), missed.operation_id);
+    const canceled = await writeTraining("cancel", strength, 3);
+    assert.equal(await status(strength), "canceled");
+    await writeTraining("undo", strength, 4, {}, randomUUID(), canceled.operation_id);
+    const edited = await writeTraining("edit", strength, 5, { objective: "Estabilidade", notes: null });
+    await writeTraining("undo", strength, 6, {}, randomUUID(), edited.operation_id);
+    assert.deepEqual((await db.query("select status, objective from public.training_sessions where id = $1", [strength])).rows,
+      [{ status: "planned", objective: null }]);
+
+    await actAs(other);
+    assert.deepEqual(await db.query("select id from public.training_sessions").then(({ rows }) => rows), []);
+    assert.deepEqual(await db.query("select session_id from public.training_executions").then(({ rows }) => rows), []);
+    assert.deepEqual(await history(run), []);
+    await assert.rejects(writeTraining("record_execution", run, 6, execution), /indisponível/);
+    await assert.rejects(writeTraining("create", run, null, prescription), /indisponível/);
+    const otherSession = randomUUID();
+    assert.equal((await writeTraining("create", otherSession, null, prescription, reschedule)).version, 1);
+
+    await db.exec("set role anon");
+    await assert.rejects(db.query("select id from public.training_sessions"), { code: "42501" });
+    await assert.rejects(db.query("select session_id from public.training_executions"), { code: "42501" });
+    await assert.rejects(history(run), { code: "42501" });
+    await assert.rejects(writeTraining("create", randomUUID(), null, prescription), { code: "42501" });
+    await db.exec("set role authenticated");
+    await actAs("");
+    await assert.rejects(writeTraining("create", randomUUID(), null, prescription), { code: "28000" });
+    await actAs(owner);
+    await assert.rejects(db.query("select * from ritmo_private.training_events"), { code: "42501" });
+    await assert.rejects(db.query("update public.training_sessions set status = 'completed' where id = $1", [strength]), { code: "42501" });
+    await assert.rejects(db.query("insert into public.training_executions (user_id, session_id, performed_on) values ($1, $2, $3)",
+      [owner, strength, today]), { code: "42501" });
+
+    const withdrawn = randomUUID();
+    const createdToUndo = await writeTraining("create", withdrawn, null, prescription);
+    await db.exec("reset role");
+    await assert.rejects(db.query("insert into public.training_executions (user_id, session_id, performed_on) values ($1, $2, $3)",
+      [other, strength, today]), { code: "23503" });
+    await db.exec(`
+      create table training_test_dependency (
+        user_id uuid, session_id uuid,
+        foreign key (user_id, session_id) references public.training_sessions (user_id, active_id)
+      );
+      alter table ritmo_private.training_events add check (reason is distinct from 'Falha simulada');
+    `);
+    await db.query("insert into training_test_dependency values ($1, $2)", [owner, withdrawn]);
+    await db.exec("set role authenticated");
+    const undoCreate = () => writeTraining("undo", withdrawn, 1, {}, randomUUID(), createdToUndo.operation_id);
+    await assert.rejects(undoCreate(), { code: "23503" });
+    assert.equal(await status(withdrawn), "planned");
+    assert.equal((await history(withdrawn)).length, 1);
+    await db.exec("reset role");
+    await db.exec("drop table training_test_dependency");
+    await db.exec("set role authenticated");
+    assert.equal((await undoCreate()).version, 2);
+    assert.equal(await status(withdrawn), undefined);
+    assert.deepEqual((await history(withdrawn)).map((event) => event.action), ["create", "undo"]);
+    await assert.rejects(writeTraining("create", withdrawn, null, prescription), /indisponível/);
+
+    const rolledBack = randomUUID();
+    await assert.rejects(writeTraining("record_execution", strength, 7, execution, rolledBack, null, "Falha simulada"), { code: "23514" });
+    assert.equal(await status(strength), "planned");
+    assert.deepEqual((await db.query("select session_id from public.training_executions where session_id = $1", [strength])).rows, []);
+    assert.equal((await history(strength)).at(-1).version_after, 7);
+    assert.equal((await writeTraining("record_execution", strength, 7, execution, rolledBack)).version, 8);
+
+    for (const invalid of [{ planned_pse: 11 }, { planned_duration_minutes: -1 }, { scheduled_time: "24:00" },
+      { scheduled_on: "infinity" }, { name: " " }, { user_id: other }]) {
+      await assert.rejects(writeTraining("create", randomUUID(), null, { ...prescription, ...invalid }),
+        (error) => ["22023", "23514"].includes(error.code));
+    }
   });
 });
