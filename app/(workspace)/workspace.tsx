@@ -6,8 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "../agenda.mjs";
 import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
+import type { ProjectMilestone } from "../project-progress";
 import { Habits } from "./habits";
 import { Modal } from "./modal";
+import { ProjectProgress } from "./project-progress";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -44,7 +46,6 @@ type Project = {
   archived_at: string | null;
   status: "not_started" | "in_progress" | "completed" | "canceled";
 };
-type ProjectMilestone = { id: string; title: string; closed_on: string | null };
 type Score = {
   task_id: string;
   title: string;
@@ -764,6 +765,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; visible?: boolean } | null>(null);
+  const [projectCelebrations, setProjectCelebrations] = useState<{ projectId: string; taskId: string }[]>([]);
   const request = useRef(0);
   const lastSnapshotRequest = useRef(0);
   const writing = useRef(false);
@@ -778,10 +780,12 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     if (response.error) {
       lastSnapshotRequest.current = 0;
       setLoadError(true);
-    } else {
-      setData(response.data as Snapshot);
-      setLoadError(false);
+      return;
     }
+    const snapshot = response.data as Snapshot;
+    setData(snapshot);
+    setLoadError(false);
+    return snapshot;
   }, [projectId]);
 
   useEffect(() => {
@@ -801,7 +805,8 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     };
   }, [refresh]);
 
-  async function write(operation: () => PromiseLike<{ error: { code: string; message: string } | null }>, message: string) {
+  async function write(operation: () => PromiseLike<{ error: { code: string; message: string } | null }>, message: string,
+    onRefresh?: (snapshot: Snapshot) => void) {
     if (writing.current) return false;
     writing.current = true;
     setBusy(true);
@@ -816,7 +821,8 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         await refresh();
         return false;
       }
-      await refresh();
+      const snapshot = await refresh();
+      if (snapshot) onRefresh?.(snapshot);
       setNotice({ text: message });
       return true;
     } catch {
@@ -832,7 +838,13 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     const messages = { complete: "Tarefa concluída.", cancel: "Tarefa cancelada.", move: "Tarefa movida.",
       create: "Tarefa salva.", edit: "Tarefa salva.", reschedule: "Tarefa salva.", categorize: "Tarefa salva." };
     const message = messages[mutation.action];
-    const saved = await write(() => supabase!.rpc("ritmo_task", mutation), message);
+    const celebrate = mutation.action === "complete" && selectedProject && projectDetailLoaded;
+    const saved = await write(() => supabase!.rpc("ritmo_task", mutation), message, celebrate ? (snapshot) => {
+      if (snapshot.history_project_id === selectedProject.id &&
+        snapshot.project_history.some((task) => task.id === mutation.task_id && task.status === "completed")) {
+        setProjectCelebrations((events) => [...events, { projectId: selectedProject.id, taskId: mutation.task_id }]);
+      }
+    } : undefined);
     if (saved) { setEditor(null); setCancel(null); setTaskToMove(null); }
     return saved;
   }
@@ -982,6 +994,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     setView(next);
     setAgendaDate(null);
     setProjectId(null);
+    setProjectCelebrations([]);
     setError("");
     if (milestones) router.push("/");
   }
@@ -1104,7 +1117,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             </button>
           ))}
           <Link href={milestonesPath} aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
-            onNavigate={(event) => { if (busy) event.preventDefault(); }}>
+            onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
             <span className="nav-icon" aria-hidden="true">✦</span> Marcos e feitos
           </Link>
         </nav>
@@ -1133,7 +1146,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           {data && view === "projects" && <div className="page-actions">
             {selectedProject
               ? <>
-                <button className="secondary" disabled={busy} onClick={() => { setProjectId(null); setError(""); }}>Voltar para projetos</button>
+                <button className="secondary" disabled={busy} onClick={() => navigate("projects")}>Voltar para projetos</button>
                 {(quickProjectId || projectArchived) && <button className="secondary" disabled={busy} onClick={() => void write(
                   () => supabase!.rpc("ritmo_archive_project", { project_id: selectedProject.id, archive: !projectArchived }),
                   projectArchived ? "Projeto desengavetado." : "Projeto engavetado.",
@@ -1184,6 +1197,10 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         {data && view === "projects" && !selectedProject &&
           <ProjectGrid categories={categories} projects={projects} busy={busy} openProject={openProject} newProject={openNewProject} />}
         {data && selectedProject && <>
+          {projectDetailLoaded && <ProjectProgress key={selectedProject.id} tasks={[...projectTasks, ...data.project_history]}
+            milestones={projectMilestones} finished={selectedProject.status === "completed"}
+            celebrations={projectCelebrations.filter(({ projectId }) => projectId === selectedProject.id).map(({ taskId }) => taskId)}
+            onCelebrationEnd={(taskId) => setProjectCelebrations((events) => events.filter((event) => event.taskId !== taskId))} />}
           {(quickProjectId || projectArchived) && <section className="section" aria-labelledby="project-tasks-heading">
             <div className="section-heading"><h2 id="project-tasks-heading">Lista geral de tarefas</h2></div>
             {quickProjectId && quickTaskForm()}
