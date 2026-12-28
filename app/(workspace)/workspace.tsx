@@ -1,6 +1,6 @@
 "use client";
 
-import { createClient, type Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -10,19 +10,7 @@ import type { ProjectMilestone } from "../project-progress";
 import { Habits } from "./habits";
 import { Modal } from "./modal";
 import { ProjectProgress } from "./project-progress";
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const missing: string[] = [];
-  if (!url) missing.push("NEXT_PUBLIC_SUPABASE_URL");
-  if (!key) missing.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-
-  if (missing.length > 0) {
-    if (process.env.NODE_ENV !== "production") {
-      console.error("[supabase] Configuração ausente:", missing);
-    }
-  }
-const supabase = url && key ? createClient(url, key) : null;
+import { supabase } from "./supabase";
 
 type Task = {
   id: string;
@@ -93,6 +81,7 @@ const monthYear = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numer
 const snapshotRefreshInterval = 60_000;
 const periodCacheLifetime = 120_000;
 const milestonesPath = "/marcos-e-feitos";
+const trainingPath = "/treinos";
 const MilestonePeriod = createContext<{ start: string; end: string; today: string } | null>(null);
 const views = {
   inbox: { label: "Entrada", icon: "▤" },
@@ -762,7 +751,9 @@ function ProjectGrid({ categories, projects, busy, openProject, newProject }: {
 
 function Workspace({ email, userId, children }: { email: string; userId: string; children: ReactNode }) {
   const router = useRouter();
-  const milestones = usePathname() === milestonesPath;
+  const pathname = usePathname();
+  const milestones = pathname === milestonesPath;
+  const training = pathname === trainingPath;
   const periodCacheKey = `ritmo:period-scores:v1:${userId}`;
   const [data, setData] = useState<Snapshot | null>(null);
   const [periodCache, setPeriodCache] = useState(() => restorePeriodCache(periodCacheKey));
@@ -810,6 +801,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   }, [projectId]);
 
   useEffect(() => {
+    if (training) return;
     const onVisible = () => {
       if (document.visibilityState === "visible" && !writing.current &&
           Date.now() - lastSnapshotRequest.current >= snapshotRefreshInterval) void refresh();
@@ -824,7 +816,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [refresh, training]);
 
   async function write(operation: () => PromiseLike<{ error: { code: string; message: string } | null }>, message: string,
     onRefresh?: (snapshot: Snapshot) => void) {
@@ -939,7 +931,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
 
   const openEditor = useCallback((value: Editor) => { setError(""); setEditor(value); }, []);
   const projects = data?.projects ?? [];
-  const selectedProject = view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
+  const selectedProject = !training && view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
   const projectArchived = Boolean(selectedProject?.archived_at);
   const quickProjectId = selectedProject && !projectArchived && isActiveProject(selectedProject) ? selectedProject.id : undefined;
   const projectDetailLoaded = Boolean(selectedProject && data?.history_project_id === selectedProject.id);
@@ -949,7 +941,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const deletingProject = panel === "delete-project";
   const confirmingProject = deletingProject || panel === "cancel-project";
   const annual = view === "year";
-  const taskView = !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
+  const taskView = !training && !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
   const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
   const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
@@ -1021,7 +1013,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     setProjectId(null);
     setProjectCelebrations([]);
     setError("");
-    if (milestones) router.push("/");
+    if (milestones || training) router.push("/");
   }
   function openProject(id: string) { navigate("projects"); setProjectId(id); }
   function openNewProject(categoryId?: string) {
@@ -1132,7 +1124,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   }
 
   function navButton(name: View) {
-    return <button key={name} aria-current={view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
+    return <button key={name} aria-current={!training && view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
       <span className="nav-icon" aria-hidden="true">{views[name].icon}</span> {views[name].label}
       {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
     </button>;
@@ -1144,6 +1136,10 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         <Brand />
         <nav aria-label="Principal">
           {mainViews.map(navButton)}
+          <Link href={trainingPath} aria-current={training ? "page" : undefined} aria-disabled={busy || undefined}
+            onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
+            <span className="nav-icon" aria-hidden="true">↗</span> Treinos
+          </Link>
           <Link href={milestonesPath} aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
             onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
             <span className="nav-icon" aria-hidden="true">✦</span> Marcos e Feitos
@@ -1159,7 +1155,10 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         </nav>
         <div className="account"><span title={email}>{email}</span><button className="text-button" onClick={() => void signOut()}>Sair</button></div>
       </aside>
-      <main className={view === "projects" && !selectedProject ? "dashboard dashboard-projects" : "dashboard"}>
+      {training ? <main className="dashboard">
+        {error && <p className="error" role="alert">{error}</p>}
+        {children}
+      </main> : <main className={view === "projects" && !selectedProject ? "dashboard dashboard-projects" : "dashboard"}>
         <header className="page-heading">
           <div>
             <h1 aria-live={annual ? "polite" : undefined}>{view === "milestones" ? "Marcos e feitos" :
@@ -1300,7 +1299,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           <PeriodSummary key={range.start + range.end} period={period} start={range.start} end={range.end}
             snapshot={data} cache={periodCache} storageKey={periodCacheKey} />}
         </>}
-      </main>
+      </main>}
       {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
         busy={busy} error={error} close={() => { setEditor(null); setError(""); }} save={mutate} />}
       {catalogPanel && <CatalogEditor kind={catalogPanel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}

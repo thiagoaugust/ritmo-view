@@ -2,12 +2,45 @@
 
 O núcleo do módulo cobre Corrida (`running`), Musculação (`strength`) e Fortalecimento para corrida (`running_strength`). A sessão guarda a prescrição e tem UUID próprio. A execução é registrada separadamente e usa o UUID da sessão. Duas sessões da mesma conta podem compartilhar data e horário.
 
+## Interface
+
+Abra **Treinos** na navegação ou acesse `/treinos` com a conta do Ritmo. A Visão geral lista os treinos de hoje e a próxima sessão planejada ou em andamento. Para a próxima sessão, contam treinos futuros e treinos de hoje com horário a partir do momento da consulta ou sem horário. O Calendário alterna entre a semana de segunda a domingo e o mês civil. O filtro de modalidade vale para as duas áreas.
+
+Em **Detalhes**, confira a prescrição, a execução e a agenda anterior de um treino reagendado. Use **Registrar execução** ou **Corrigir execução** para informar o resultado e a data efetiva. Horário, duração, PSE e observações são opcionais. O campo vazio fica ausente e zero é registrado. A gravação preserva a prescrição.
+
+As consultas usam o dia de São Paulo e são renovadas ao voltar à aba, a cada minuto com a aba visível, ao usar **Atualizar treinos** e depois de salvar uma execução. Os resultados ficam em memória enquanto a rota está aberta.
+
+## Perfil, planejamento e disponibilidade
+
+- Em **Perfil esportivo**, salve uma nova versão com a data de vigência. Consulte uma versão anterior pelo número, ou abra o perfil vigente. Para editar, parta da versão mais recente. Os campos registram dados pessoais e parâmetros de corrida, musculação e fortalecimento. Os grupos Recordes, Zonas e Cargas de referência aceitam linhas estruturadas. Pace usa segundos por quilômetro.
+- Em **Planejamento**, inclua regras de disponibilidade, objetivos, provas, ciclos e vínculos em um rascunho. Crie os ciclos superiores antes de selecioná-los como pai. Para vincular um treino existente, selecione seu dia, o treino e o ciclo que contém essa data. Use **Salvar planejamento** para gravar o conjunto e **Desfazer última gravação** para recuperar a versão anterior quando os vínculos ainda forem válidos.
+- Cadastre uma janela por dia da semana. Uma exceção substitui toda a regra recorrente no dia indicado. Marque **Dia indisponível** para bloquear a disponibilidade e **Preferir descanso** para indicar uma preferência. A duração máxima é a soma prevista no dia. O calendário apresenta as janelas, as preferências, as provas e o ciclo dos treinos vinculados. Os avisos usam os treinos de todas as modalidades daquele dia, inclusive com filtro ativo. A sobreposição exige horários e durações positivas conhecidos. Sessões canceladas ou não realizadas ficam fora dos avisos.
+
 ## Consultas
 
 - Consulte `training_sessions` por `id` ou por intervalo de `scheduled_on`. Filtre por `modality` para restringir o calendário. Consulte `training_executions` por `session_id` ou por intervalo de `performed_on` para buscar resultados.
 - `ritmo_training_history(session_id)` lista os eventos da própria conta em ordem de versão. A data original vem de `scheduled_on_after` no evento `create`. Para o rótulo Reagendado, use o último evento com `is_effective_reschedule = true` e leia `scheduled_on_before` e `scheduled_time_before` para exibir a agenda anterior. `undoes_operation_id` identifica o evento desfeito.
 - Use a sessão da conta e a chave publicável. Consulte os [argumentos das RPCs](../API.md#treinos) e as [permissões do banco](../DATABASE.md#permissões).
 
+## Terminal do Codex
+
+Use Node.js 22 e `scripts/ritmo.mjs` da skill `ritmo` instalada. Na configuração carregada pelo terminal e pelo frontend, aponte `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` para a mesma instalação. Use a mesma conta no navegador e em `RITMO_EMAIL` e `RITMO_PASSWORD`, em `RITMO_TEST_EMAIL` e `RITMO_TEST_PASSWORD` ou via `RITMO_ACCESS_TOKEN`. Os nomes abaixo são exemplos de arquivos.
+
+```powershell
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training "<operacao.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rest GET "training_sessions?scheduled_on=eq.2026-12-28&select=id,name,modality,status,version"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rest GET "training_executions?session_id=eq.00000000-0000-4000-8000-000000000001"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training_history "<consulta.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training_profile "<versao.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_save_training_profile "<perfil.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training_plan
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_save_training_plan "<planejamento.json>"
+```
+
+Em `operacao.json`, informe os argumentos de [Treinos](../API.md#treinos) com `origin: "codex"`. A consulta do histórico recebe um objeto com `session_id`. Para desfazer, leia a versão vigente e informe `action: "undo"`, um novo `operation_id` e o `undo_operation_id` do evento elegível. Em falha de confirmação, mantenha os argumentos e o UUID para reenvio.
+
+Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. Para o histórico, informe `{"profile_version": 1}`. Para salvar o planejamento, use o retorno de `ritmo_training_plan` como base, preserve os UUIDs e envie as cinco coleções em `data`. Use `version` como `expected_version`. Os argumentos e as unidades estão no [contrato de perfil e planejamento](../API.md#perfil-e-planejamento).
+
 ## Verificação
 
-`npm.cmd test -- test/tasks.test.mjs` aplica as migrações no PGlite. O teste de Treinos usa dados fictícios e cobre prescrição, execução, transições, isolamento, reenvio, reversão e rollback. O [plano de Treinos](../PLANO-TREINOS.md#registro-de-retomada) registra a integração da interface e do terminal na sessão 1B.
+`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica a precedência das exceções e os conflitos do calendário. Os testes de banco usam dados fictícios e cobrem prescrição, execução, versões do perfil, hierarquia, vínculos, isolamento, reenvio, reversão e rollback. Para o aceite da interface e do terminal, use um Supabase de teste com as migrações aplicadas e os cenários das sessões [1B](../PLANO-TREINOS.md#1b--frontend-e-acesso-do-codex) e [2A](../PLANO-TREINOS.md#2a--perfil-disponibilidade-e-ciclos).

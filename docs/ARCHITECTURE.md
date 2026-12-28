@@ -8,7 +8,9 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 | [app/(workspace)/layout.tsx](<../app/(workspace)/layout.tsx>) | Layout compartilhado que monta `Ritmo` |
 | [app/(workspace)/page.tsx](<../app/(workspace)/page.tsx>) | Rota `/`. `Home` retorna `null` e a interface vem do layout |
 | [app/(workspace)/marcos-e-feitos/page.tsx](<../app/(workspace)/marcos-e-feitos/page.tsx>) | Rota `/marcos-e-feitos`, com metadados próprios e `Milestones` |
+| [app/(workspace)/treinos/](<../app/(workspace)/treinos/>) | Rota `/treinos`, com visões esportivas, detalhe e registro da execução |
 | [app/(workspace)/workspace.tsx](<../app/(workspace)/workspace.tsx>) | Fronteira `"use client"`. Sessão, shell, navegação, estado e fluxos de tarefas, projetos, categorias, relatórios e registros |
+| [app/(workspace)/supabase.ts](<../app/(workspace)/supabase.ts>) | Cliente Supabase compartilhado pela sessão do shell e pelas consultas de Treinos |
 | [app/(workspace)/](<../app/(workspace)/>) | Componentes de hábitos, progresso e modal usados pelo shell |
 | [app/](../app/) | Helpers puros `agenda.mjs`, `category-report.mjs` e `project-progress.ts` |
 | [app/api/](../app/api/) | Route Handlers de importação e saúde |
@@ -21,4 +23,4 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 - `Workspace.refresh` carrega ao montar ou selecionar projeto. Em aba visível, foco, mudança de visibilidade ou timer disparam nova leitura após 60 s, fora de uma gravação. Um contador descarta respostas ultrapassadas.
 - `Workspace.write` serializa gravações na interface, atualiza o snapshot e publica feedback. Hábitos e registros pessoais têm leitura e gravação próprias. Os relatórios consultam dados sob demanda e cancelam leituras obsoletas.
 - Interface e clientes externos usam `POST /api/tasks` para importação. A rota encaminha as RPCs com a sessão do usuário. A interface usa o SDK diretamente para as demais operações. Veja [API](API.md), [banco](DATABASE.md) e [autenticação](features/autenticacao.md).
-- O núcleo de [Treinos](features/treinos.md) expõe consultas por data, ID ou período via PostgREST e grava sessão, execução e histórico pela RPC transacional `ritmo_training`. As consultas do módulo são independentes de `ritmo_snapshot`.
+- [Treinos](features/treinos.md) usa a sessão do shell. A rota consulta as sessões por data, ID ou período via PostgREST e atualiza a execução pela RPC transacional `ritmo_training`. Perfil e planejamento usam RPCs próprias e os dados ficam em memória na rota. O calendário cruza a prescrição com a disponibilidade vigente. A skill `ritmo` usa os mesmos contratos com a sessão da conta.

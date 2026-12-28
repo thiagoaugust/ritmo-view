@@ -48,6 +48,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_milestones(start_on, end_on)` | Listar registros pessoais no intervalo, sem carregar descrição | [Registros pessoais](../supabase/migrations/20261223000005_ritmo_milestones.sql) |
 | `ritmo_habit_snapshot`, `ritmo_set_habit_done`, `ritmo_set_day_rating` | Ler painel e dia selecionado, gravar marcação ou nota | [Hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) |
 | `ritmo_training`, `ritmo_training_history` | Gravar sessão e execução, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql) |
+| `ritmo_training_profile`, `ritmo_save_training_profile`, `ritmo_training_plan`, `ritmo_save_training_plan` | Consultar e versionar perfil e planejamento esportivo | [Perfil e planejamento](../supabase/migrations/20261228000002_ritmo_training_planning.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
 
@@ -66,3 +67,28 @@ Consultas diretas usam `score_events` no relatório de período e `tasks` no rel
 Use `YYYY-MM-DD` para datas e `HH:MM` ou `HH:MM:SS` para horários. O nome aceita até 160 caracteres. Os demais textos da prescrição e execução aceitam até 4.000. Durações usam minutos inteiros de 0 a 10.080 e PSE aceita valores de 0 a 10. Modalidades e consultas estão na [ficha de Treinos](features/treinos.md).
 
 A resposta `{ session_id, operation_id, version }` identifica a versão gravada. Após timeout, reenvie a mesma operação com os mesmos argumentos para recuperar a resposta original. Alterar os argumentos com o mesmo `operation_id` é inválido. Em `409` (`PT409`), releia o estado antes de decidir se cabe uma nova operação. A projeção de `ritmo_training_history(session_id)` retorna ação, origem, horário do evento, versões, agenda anterior e posterior, `undoes_operation_id` e `is_effective_reschedule`.
+
+A rota `/treinos` lê `training_sessions` e `training_executions` e grava a execução com `action: "record_execution"`. A skill `ritmo` permite leitura das duas tabelas e acesso às duas RPCs com a mesma conta. Veja os [comandos de terminal](features/treinos.md#terminal-do-codex).
+
+### Perfil e planejamento
+
+| RPC | Argumentos e retorno |
+| --- | --- |
+| `ritmo_training_profile` | `profile_version` opcional. Retorna `profile`, `latest_version` e metadados das últimas 50 versões. Sem argumento, `profile` contém a versão vigente no dia de São Paulo, se houver. Versões anteriores são acessíveis por número. |
+| `ritmo_save_training_profile` | `expected_version`, `operation_id`, `origin` e `data`. `expected_version: 0` cria o primeiro perfil. `data` é a fotografia completa da nova versão com `effective_on` obrigatório. A versão anterior continua consultável. |
+| `ritmo_training_plan` | Sem argumentos. Retorna `version`, `undoable_operation_id` e as cinco coleções do planejamento vigente, vazias antes da primeira gravação. |
+| `ritmo_save_training_plan` | `expected_version`, `operation_id`, `origin` e `data` ou `undo_operation_id`. `data` substitui as cinco coleções em uma transação. Para desfazer, envie o `undoable_operation_id` como `undo_operation_id` e omita `data`. |
+
+As gravações retornam `version` e `operation_id`. Use UUID novo por alteração, `origin: "interface"` ou `"codex"`, e a versão atual consultada. O mesmo UUID com os mesmos argumentos retorna o resultado original. `PT409` indica conflito de versão ou de vínculo. Confira a versão do servidor antes de reenviar uma alteração diferente. Datas usam `YYYY-MM-DD` e horários usam `HH:MM` ou `HH:MM:SS`.
+
+No perfil, use `weight_kg`, `height_cm`, `usual_weekly_km`, `easy_pace_seconds`, `threshold_pace_seconds`, `max_hr`, `resting_hr`, `threshold_hr` e `vo2_max` nas unidades indicadas pelos nomes e pela tela. As listas `records`, `reference_loads` e `zones` usam itens `{distance_m, time_seconds}`, `{exercise, kg, reps}` e `{name, unit, min, max}`, respectivamente. `unit` aceita `bpm` e `seconds_per_km`. A [migração](../supabase/migrations/20261228000002_ritmo_training_planning.sql) lista os demais campos opcionais.
+
+| Coleção em `data` | Campos |
+| --- | --- |
+| `availability` | `weekday` (1 para segunda, 7 para domingo) ou `on_date`. `starts_at` e `ends_at` juntos quando há janela. `max_minutes` e `modality` opcionais. Informe `allow_two`, `prefer_rest` e `unavailable` como booleanos. |
+| `goals` | `id`, `name`, `modality`, `priority` de 1 a 4. |
+| `races` | `id`, `name`, `race_on`, `distance_m`, `priority`. `ascent_m` e `target_seconds` são opcionais. |
+| `cycles` | `id`, `name`, `level` (`macro`, `meso`, `micro`), `phase` (`recovery`, `specific`, `taper`, `post_race`), `starts_on`, `ends_on` e uma prioridade por `goal_id` ou `modality`. `parent_id` é obrigatório em meso e micro. `race_id` é opcional. |
+| `links` | `session_id` e `cycle_id`. Cada sessão ativa pode pertencer a um ciclo no planejamento vigente. |
+
+Envie coleções vazias como `[]`. Cada coleção aceita até 500 registros e o lote aceita até 256 KiB na representação JSONB do banco. Para editar registros existentes, mantenha os UUIDs recebidos e envie também os registros que deseja preservar. Uma referência inválida invalida o lote inteiro.

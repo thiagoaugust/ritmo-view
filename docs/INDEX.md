@@ -17,7 +17,7 @@ Para revisar ou retomar a implementação de Treinos em sessões separadas, use 
 | Pista da tartaruga, animações ou contagem visual | [Progresso de projeto](features/progresso-projeto.md) |
 | Básico que funciona, histórico, marcações ou notas diárias | [Hábitos](features/habitos.md) |
 | Página anual de registros bons e ruins | [Marcos e feitos](features/marcos-e-feitos.md) |
-| Prescrição, execução, reagendamento e histórico de treinos | [Treinos](features/treinos.md) |
+| Prescrição e execução, calendário semanal ou mensal, perfil esportivo, disponibilidade e planejamento de treinos | [Treinos](features/treinos.md) |
 | Health check, CI, deploy ou validação de produção | [Deploy e saúde](features/deploy-saude.md) |
 
 | Referência | Quando abrir |

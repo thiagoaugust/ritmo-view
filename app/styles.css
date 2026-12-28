@@ -274,6 +274,13 @@ nav a[aria-disabled="true"] { cursor: wait; opacity: .6; }
 .check { flex: 0 0 36px; min-height: 36px; border-radius: 50%; border: 1px solid #aebeb1; background: transparent; color: transparent; }
 .check:hover, .check:focus-visible { background: var(--accent); color: var(--green); }
 .empty { padding: 18px; border: 1px dashed #cbd4c8; border-radius: 12px; color: var(--muted); font-size: .9rem; }
+.training-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
+.training-controls label { max-width: 100%; }
+.training-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px 12px; }
+.training-facts dt { color: var(--muted); }
+.training-facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.training-fieldset { display: grid; gap: 14px; min-inline-size: 0; padding: 12px 0; border: 0; }
+.training-fieldset fieldset { display: grid; gap: 8px; min-inline-size: 0; margin-bottom: 10px; border: 1px solid var(--line); }
 .error, .load-error { color: var(--danger); overflow-wrap: anywhere; margin-block: 10px; }
 .notice { color: var(--green); margin-bottom: 16px; }
 
@@ -284,6 +291,7 @@ form { display: grid; gap: 14px; }
 label { display: grid; gap: 5px; min-width: 0; font-weight: 600; font-size: .9rem; }
 input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #aebeb1; border-radius: 8px; background: white; color: var(--ink); }
 input:disabled { background: #f1f1ed; }
+.training-planning-form input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; vertical-align: middle; }
 textarea { resize: vertical; }
 dialog { max-height: calc(100dvh - 24px); max-width: calc(100vw - 24px); overflow-y: auto; }
 dialog::backdrop { background: #202e27a6; }

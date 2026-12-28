@@ -7,6 +7,9 @@
 | Mesmo arquivo | `TaskEditor`, `TaskEffortSelect`, `CategorySelect`, `CatalogEditor` e as funções internas `tasks`, `section` e `quickTaskForm` reaproveitam formulários e listas |
 | Mesmo arquivo | `PeriodSummary`, `CompletionReport` e `PeriodTotals` compõem resumos. `CategoryReport` e `ProjectGrid` exibem listas agrupadas. `Milestones`, `MilestoneSection`, `MilestoneEditor` e `MilestoneSentiment` compõem os registros anuais |
 | [app/(workspace)/habits.tsx](<../app/(workspace)/habits.tsx>) | `Habits` serve Hoje e o painel. `HabitDashboard` exibe histórico e comparação |
+| [app/(workspace)/treinos/training.tsx](<../app/(workspace)/treinos/training.tsx>) | `Training` apresenta Visão geral e Calendário semanal ou mensal. `TrainingDetail` usa `Modal` para consultar a prescrição e registrar a execução |
+| [TrainingProfile](<../app/(workspace)/treinos/training-profile.tsx>) e [TrainingPlanning](<../app/(workspace)/treinos/training-planning.tsx>) | Consulta de versões, edição de perfil e rascunho de planejamento com gravação e reversão |
+| [training-calendar.ts](<../app/(workspace)/treinos/training-calendar.ts>) | Seleciona a regra aplicável ao dia e calcula os conflitos do calendário esportivo |
 | [app/(workspace)/project-progress.tsx](<../app/(workspace)/project-progress.tsx>) | `ProjectProgress` renderiza a pista, legenda e celebrações com o cálculo de [app/project-progress.ts](../app/project-progress.ts) |
 | [app/styles.css](../app/styles.css) | Variáveis em `:root`, layout, estilos de controles, listas, diálogos, prioridades, projetos, relatórios e hábitos. Breakpoints em 900 e 700 px e tratamento de movimento reduzido |
 
