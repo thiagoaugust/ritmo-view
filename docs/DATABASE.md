@@ -1,0 +1,36 @@
+# Banco de dados
+
+PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem dos nomes. Para RPCs redefinidas, use o [mapa das definições vigentes](API.md#rpc-e-acesso-a-dados).
+
+## Tabelas e view
+
+| Objeto | Campos e relacionamentos |
+| --- | --- |
+| `auth.users` | Identidade gerenciada pelo Supabase Auth. `id` é referenciado pelos dados da conta |
+| `public.tasks` | PK global `id`. `user_id`, `title`, `priority`, `effort_level`, `scheduled_on`, `scheduled_time`, `status`, `version`, `created_at`. FKs opcionais `project_id`, `category_id` e `project_milestone_id`, com `user_id` na chave |
+| `public.score_events` | PK `(task_id, kind)`. `user_id`, `day`, `title`, `half_points`, `early`, `created_at`. FK `task_id → tasks.id` em cascata |
+| `public.categories` | PK `(user_id, id)`, `name`. Referenciada por projetos e tarefas avulsas |
+| `public.projects` | PK `(user_id, id)`. `title`, `category_id` obrigatório, `expected_on`, `created_at`, `canceled_at`, `archived_at`, `milestones_completed_on`. Excluir projeto remove tarefas, marcos e, via tarefas, eventos de ponto |
+| `public.project_milestones` | PK `(user_id, project_id, id)`. `title`, `created_at`, `closed_on`. FK ao projeto em cascata. `tasks.project_milestone_id` referencia um marco do mesmo projeto e conta |
+| `public.milestones` | PK `(user_id, id)`. `title`, `occurred_on`, `sentiment`, `description`, `version`. Registro pessoal independente |
+| `public.habits` | PK `(user_id, id)`. `title`, `started_on` |
+| `public.habit_completions` | PK `(user_id, habit_id, day)`. FK ao hábito da conta em cascata |
+| `public.habit_day_ratings` | PK `(user_id, day)`. `rating` |
+| `ritmo_private.task_quotas` | PK `(user_id, bucket)`. `used`, `expires_at`. Buckets `import_requests` e `created_tasks` |
+| View `public.ritmo_project_state` | `user_id`, `id`, `has_milestones`, `status`. Deriva o estado de projetos, tarefas e marcos. `completed_on` é calculado pelo snapshot |
+
+As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcações de hábito chegam à conta por FKs compostas. O catálogo de categorias usa FK restritiva. Índices apoiam tarefas abertas por data, tarefas por projeto ou categoria, projetos por categoria, pontos por dia, registros por ocorrência e marcações por dia.
+
+## Permissões
+
+- Tabelas públicas têm RLS. `authenticated` consulta linhas da própria conta via `auth.uid()`. A view de projetos usa `security_invoker`. `anon` fica sem acesso às tabelas e RPCs da aplicação.
+- Tarefas, eventos, categorias, projetos e marcos de projeto expõem leitura direta. Escritas de domínio passam por RPCs `security definer` com `search_path = ''` e validação do autor.
+- `milestones` permite leitura, inserção, exclusão e atualização das colunas editáveis sob RLS. Hábitos permitem criar com `id/title`, marcações permitem inserir `habit_id/day` e excluir, notas permitem inserir `day/rating`, atualizar `rating` e excluir. RPCs de hábitos executam com os privilégios do chamador.
+- O schema `ritmo_private` é reservado às rotinas internas. O trigger `charge_created_task` cobra criações efetivas. `check_milestone_description` limita descrições novas ou alteradas.
+
+## Origem do esquema
+
+- [Base](../supabase/migrations/20261223000000_ritmo.sql), [catálogos](../supabase/migrations/20261223000004_ritmo_projects.sql) e [cascata de projeto](../supabase/migrations/20261223000007_ritmo_delete_projects.sql).
+- [Registros pessoais](../supabase/migrations/20261223000005_ritmo_milestones.sql) e [limite de descrição](../supabase/migrations/20261223000011_ritmo_milestone_description_limit.sql).
+- [Cancelamento](../supabase/migrations/20261223000006_ritmo_cancel_projects.sql), [engavetamento](../supabase/migrations/20261223000013_ritmo_archive_projects.sql) e [marcos de projeto](../supabase/migrations/20261227000000_ritmo_project_milestones.sql).
+- [Cotas](../supabase/migrations/20261223000010_ritmo_task_quotas.sql), [hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) e [esforço](../supabase/migrations/20261228000000_ritmo_task_effort.sql).

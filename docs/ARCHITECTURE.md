@@ -1,0 +1,23 @@
+# Arquitetura
+
+Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com CSS global. Supabase fornece Auth e acesso ao PostgreSQL via PostgREST. A camada de dados combina RLS, restrições SQL e RPCs transacionais.
+
+| Caminho | Responsabilidade |
+| --- | --- |
+| [app/layout.tsx](../app/layout.tsx) | Layout raiz, idioma `pt-BR`, metadados e importação de [app/styles.css](../app/styles.css) |
+| [app/(workspace)/layout.tsx](<../app/(workspace)/layout.tsx>) | Layout compartilhado que monta `Ritmo` |
+| [app/(workspace)/page.tsx](<../app/(workspace)/page.tsx>) | Rota `/`. `Home` retorna `null` e a interface vem do layout |
+| [app/(workspace)/marcos-e-feitos/page.tsx](<../app/(workspace)/marcos-e-feitos/page.tsx>) | Rota `/marcos-e-feitos`, com metadados próprios e `Milestones` |
+| [app/(workspace)/workspace.tsx](<../app/(workspace)/workspace.tsx>) | Fronteira `"use client"`. Sessão, shell, navegação, estado e fluxos de tarefas, projetos, categorias, relatórios e registros |
+| [app/(workspace)/](<../app/(workspace)/>) | Componentes de hábitos, progresso e modal usados pelo shell |
+| [app/](../app/) | Helpers puros `agenda.mjs`, `category-report.mjs` e `project-progress.ts` |
+| [app/api/](../app/api/) | Route Handlers de importação e saúde |
+| [supabase/migrations/](../supabase/migrations/) | Evolução ordenada do esquema, RLS, funções e triggers |
+| [test/](../test/) e [.github/](../.github/) | Testes Node/PGlite, CI, deploy Vercel e verificação pós-deploy |
+
+## Fluxos
+
+- Tela autenticada → `Ritmo` observa a sessão → `Workspace` consulta `ritmo_snapshot` → cada visão renderiza o recorte ou consulta seus dados específicos. Hoje é a visão inicial em `/`. As visões nessa rota são estado React. Marcos e Feitos usa `Link`, `usePathname` e o contexto `MilestonePeriod`.
+- `Workspace.refresh` carrega ao montar ou selecionar projeto. Em aba visível, foco, mudança de visibilidade ou timer disparam nova leitura após 60 s, fora de uma gravação. Um contador descarta respostas ultrapassadas.
+- `Workspace.write` serializa gravações na interface, atualiza o snapshot e publica feedback. Hábitos e registros pessoais têm leitura e gravação próprias. Os relatórios consultam dados sob demanda e cancelam leituras obsoletas.
+- Interface e clientes externos usam `POST /api/tasks` para importação. A rota encaminha as RPCs com a sessão do usuário. A interface usa o SDK diretamente para as demais operações. Veja [API](API.md), [banco](DATABASE.md) e [autenticação](features/autenticacao.md).

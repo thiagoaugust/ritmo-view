@@ -1,0 +1,29 @@
+# Documentação técnica do Ritmo
+
+Escolha a linha da tarefa. Cada ficha aponta para o código e os testes. Use o [README](../README.md) para instalação e exemplos de uso.
+
+| Se a tarefa envolve | Leia |
+| --- | --- |
+| Login, cadastro, sessão ou acesso entre contas | [Autenticação](features/autenticacao.md) |
+| Entrada, Hoje, consulta por data, criação, esforço, refinamento, reagendamento, conclusão ou cancelamento | [Tarefas](features/tarefas.md) |
+| Importar JSON ou integrar criação em lote | [Importação](features/importacao.md), [API](API.md#post-apitasks) |
+| Pontos, resumo do dia, Semana, Mês, Ano, filtros ou cache de período | [Agenda e pontuação](features/agenda-pontuacao.md) |
+| Cadastro, exclusão ou atribuição de categoria | [Categorias](features/categorias.md) |
+| Relatório por categoria ou exclusão de tarefa concluída | [Relatório por categoria](features/relatorio-categorias.md) |
+| Lista de projetos, estado, conclusão, cancelamento, engavetamento ou exclusão | [Projetos](features/projetos.md) |
+| Criar ou fechar marco de projeto, vincular ou mover tarefas | [Marcos de projeto](features/marcos-projeto.md) |
+| Pista da tartaruga, animações ou contagem visual | [Progresso de projeto](features/progresso-projeto.md) |
+| Básico que funciona, histórico, marcações ou notas diárias | [Hábitos](features/habitos.md) |
+| Página anual de registros bons e ruins | [Marcos e feitos](features/marcos-e-feitos.md) |
+| Health check, CI, deploy ou validação de produção | [Deploy e saúde](features/deploy-saude.md) |
+
+| Referência | Quando abrir |
+| --- | --- |
+| [Arquitetura](ARCHITECTURE.md) | Fronteira cliente/servidor, estrutura de pastas, layout e estado compartilhado |
+| [Banco](DATABASE.md) | Tabelas, relacionamentos, permissões, migrações e cascatas |
+| [Regras de negócio](BUSINESS_RULES.md) | Datas, pontuação, encerramento, deleção e indicadores |
+| [API](API.md) | Rotas HTTP e mapa das RPCs vigentes |
+| [Componentes](COMPONENTS.md) | Formulários, modais, listas, relatórios e estilos |
+| [Convenções](CONVENTIONS.md) | Padrões do código, comandos de verificação e manutenção dos documentos |
+| [Dependências](DEPENDENCIES.md) | Bibliotecas, serviços e nomes de variáveis de ambiente |
+| [Changelog](CHANGELOG.md) | Mudanças verificáveis no histórico Git |

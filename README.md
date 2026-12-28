@@ -1,5 +1,7 @@
 # Ritmo
 
+[Índice da documentação técnica](docs/INDEX.md)
+
 Gerenciador pessoal de tarefas com Entrada, Hoje, Semana, Mês e Ano. Semana, Mês e Ano mostram pontos e tarefas concluídas por prioridade, com totais do período. O detalhamento é por dia na visão Semana, por semana de segunda a domingo na visão Mês e por mês na visão Ano.
 
 ## Esforço estimado
@@ -23,7 +25,7 @@ Uma P2 com E6 rende 9 pontos no dia ou 10,5 pontos se concluída com antecedênc
 
 1. Use Node.js 22 e execute `npm ci`.
 2. Crie um projeto no Supabase e aplique [as migrações SQL](supabase/migrations) em ordem pelo SQL Editor ou pela CLI.
-3. Copie `.env.example` para `.env.local` e preencha a URL do projeto e a chave publicável do Supabase.
+3. Crie `.env.local` com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Se houver um `.env.example` local, use-o como modelo.
 4. Habilite o provedor de e-mail no Supabase Auth e configure a URL do site e as URLs de redirecionamento. Para desenvolvimento, inclua `http://localhost:3000`. Para usar nos dois dispositivos, publique o app em HTTPS e use a mesma conta em ambos.
 5. Execute `npm run dev` e abra [localhost:3000](http://localhost:3000).
 
@@ -60,14 +62,14 @@ Em uma instalação existente, aplique as [migrações pendentes](supabase/migra
 
 Se receber `503` indicando que a função de lotes está indisponível, confira `ritmo_create_tasks(jsonb)` e `ritmo_reserve_task_import()` com `to_regprocedure` no SQL Editor. Com as funções instaladas, execute `notify pgrst, 'reload schema';` e teste novamente. [Como atualizar o cache do PostgREST](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
 
-Para importar tarefas por script no Windows, adicione o e-mail e a senha da sua conta no Ritmo ao `.env.local`.
+Para importar tarefas por script no Windows, use os arquivos locais `scripts/test-api.ps1` e `scripts/tarefas.json`. A pasta `scripts/` é ignorada pelo Git. Se você tem esses arquivos, adicione o e-mail e a senha da sua conta no Ritmo ao `.env.local`.
 
 ```dotenv
 RITMO_TEST_EMAIL="voce@example.com"
 RITMO_TEST_PASSWORD="sua-senha"
 ```
 
-Edite [scripts/tarefas.json](scripts/tarefas.json) e, com o Ritmo rodando em `http://localhost:3000`, execute em outro terminal.
+Edite `scripts/tarefas.json` e, com o Ritmo rodando em `http://localhost:3000`, execute em outro terminal.
 
 ```powershell
 npm.cmd run test:api

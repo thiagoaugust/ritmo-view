@@ -15,3 +15,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Ritmo
+
+- Comece pelo [índice técnico](docs/INDEX.md). Abra só os documentos relevantes e localize o código e os impactos pelos símbolos citados. Use a implementação e a migração vigente como referência. Consulte logs e arquivos gerados quando o diagnóstico exigir.
+- Preserve o escopo e reutilize os componentes e padrões do projeto.
+- Ao mudar comportamento, contrato, esquema ou caminho, atualize a ficha e as referências afetadas. Ajuste o índice quando mover, adicionar ou remover um módulo e registre mudanças relevantes no [changelog](docs/CHANGELOG.md). Documente apenas nomes de variáveis e exemplos fictícios.
+- Rode as verificações do módulo e resuma os arquivos e resultados sem reproduzir implementações inteiras.

@@ -1,0 +1,20 @@
+# Changelog técnico
+
+A versão declarada é `1.0.0`. Os itens anteriores à documentação seguem os commits do repositório.
+
+## Em desenvolvimento
+
+- Índice seletivo, referências transversais e fichas técnicas por módulo.
+
+## Histórico
+
+| Data | Mudança | Commit |
+| --- | --- | --- |
+| 2026-12-28 | Health check, validação pós-deploy e Relatórios em submenu | `5594f76` |
+| 2026-12-28 | Esforço estimado E1–E8 e bônus de conclusão | `4c99923` |
+| 2026-12-28 | Pista da tartaruga para progresso dos projetos | `872d3c6` |
+| 2026-12-27 | Checklist, histórico e comparação de notas de hábitos | `fb73222` |
+| 2026-12-27 | Marcos de projeto, transferência de tarefas e encerramento de ciclos | `79ff552` |
+| 2026-12-27 | Cotas de importação/criação, validação do endpoint, cabeçalhos e checagens da CI | `8815a4c`, `188c881` |
+| 2026-12-27 | Ordenação de projetos concluídos, cores de status e rota de Marcos e feitos | `82868a3`, `fd27c82`, `1b4c3fe` |
+| 2026-12-24 | Base do Ritmo e configuração inicial do deploy | `d26ea35`, `40b4582` |
