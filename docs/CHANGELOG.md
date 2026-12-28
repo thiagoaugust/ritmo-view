@@ -6,6 +6,7 @@ A versão declarada é `1.0.0`. Os itens anteriores à documentação seguem os 
 
 - Índice seletivo, referências transversais e fichas técnicas por módulo.
 - Núcleo de Treinos com prescrição e execução separadas, escrita versionada e idempotente, histórico e reversão sob controle de acesso por conta.
+- Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
 
 ## Histórico
 

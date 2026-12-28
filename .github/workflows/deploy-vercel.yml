@@ -103,7 +103,18 @@ jobs:
           echo "deploy_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Validate deployed health endpoint
+        shell: bash
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.deploy_url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: npm run validate:deploy -- "$DEPLOY_URL"
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          PRODUCTION_HOST=ritmo-view.vercel.app
+          ASSIGNED_DEPLOYMENT=$(curl --fail --silent --show-error --max-time 30 \
+            --header "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v4/aliases/$PRODUCTION_HOST?teamId=$VERCEL_ORG_ID" |
+            jq -er '.deployment.url | select(type == "string" and length > 0)')
+          if [[ "$ASSIGNED_DEPLOYMENT" != "${DEPLOY_URL#https://}" ]]; then
+            echo "::error::O domínio de produção não aponta para o deploy recém-publicado."
+            exit 1
+          fi
+          npm run validate:deploy -- "https://$PRODUCTION_HOST"
