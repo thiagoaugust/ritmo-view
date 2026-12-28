@@ -2,6 +2,8 @@
 
 Escolha a linha da tarefa. Cada ficha aponta para o código e os testes. Use o [README](../README.md) para instalação e exemplos de uso.
 
+Para revisar ou retomar a implementação de Treinos em sessões separadas, use o [plano de Treinos](PLANO-TREINOS.md).
+
 | Se a tarefa envolve | Leia |
 | --- | --- |
 | Login, cadastro, sessão ou acesso entre contas | [Autenticação](features/autenticacao.md) |

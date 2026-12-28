@@ -1,0 +1,210 @@
+# Plano de implementação de Treinos
+
+Treinos é um módulo pessoal do Ritmo para planejar e registrar **Corrida**, **Musculação** e **Fortalecimento para corrida**. O Supabase do Ritmo é a fonte única dos dados. O frontend armazena e apresenta os registros. O Codex conduz as entrevistas, interpreta os dados e prescreve pelo terminal com a skill `treinador-pessoal`. O Ritmo segue sem chatbot e sem integração com APIs de LLM.
+
+## Como iniciar uma sessão
+
+1. Escolha uma sessão na tabela e verifique suas dependências no [registro de retomada](#registro-de-retomada). Uma fase pode ocupar mais de uma conversa.
+2. Abra `AGENTS.md`, as [regras comuns](#regras-comuns), a seção da sessão escolhida e as referências que ela cita. Para localizar as seções com suas linhas, use `rg -n '^## ' docs/PLANO-TREINOS.md`. Leia o restante sob demanda.
+3. Use o estado do checkout e os contratos já publicados como referência. Se uma dependência estiver incompleta, registre o bloqueio e o resultado das verificações que conseguiu fazer.
+4. Marque os itens verificados, preencha a retomada com as mudanças e os resultados e encerre a sessão. Abra outra conversa para a próxima.
+
+Use este prompt em uma nova conversa.
+
+> Execute somente a sessão 1A de `docs/PLANO-TREINOS.md`. Leia `AGENTS.md`, as regras comuns, o registro de retomada e a seção 1A. Atualize o checklist com as verificações e deixe a retomada no arquivo ao encerrar.
+
+| Fase | Sessão | Entrega | Depende de |
+| --- | --- | --- | --- |
+| 1 | [1A](#1a--banco-e-contrato-base) | Banco e contrato base | — |
+| 1 | [1B](#1b--frontend-e-acesso-do-codex) | Frontend e acesso do Codex | 1A |
+| 2 | [2A](#2a--perfil-disponibilidade-e-ciclos) | Perfil, disponibilidade e ciclos | 1B |
+| 2 | [2B](#2b--corrida-estruturada) | Corrida estruturada | 2A |
+| 3 | [3A](#3a--biblioteca-e-musculação) | Biblioteca e musculação | 2A |
+| 3 | [3B](#3b--fortalecimento-específico) | Fortalecimento específico | 3A |
+| 4 | [4A](#4a--recuperação-entrevistas-e-decisões) | Recuperação, entrevistas e decisões | 2B, 3B |
+| 4 | [4B](#4b--skill-treinador-pessoal) | Skill `treinador-pessoal` | 4A |
+| 5 | [5A](#5a--evolução-e-métricas) | Evolução e métricas | 4A |
+| 5 | [5B](#5b--integrações-e-aceite-final) | Integrações e aceite final | 4B, 5A |
+
+As sessões compartilham arquivos de migração, testes e documentação. Use a ordem da tabela ao trabalhar no mesmo checkout. O documento registra o plano para revisão. A execução de cada sessão começa quando o usuário a solicitar.
+
+## Diagnóstico do checkout
+
+| Área | Constatação e referência |
+| --- | --- |
+| Frontend | Next.js 16.5.3 App Router, React 19.3.1 e TypeScript. `app/(workspace)/layout.tsx` monta `Ritmo` e `Workspace`. As visões de `/` usam estado React. `/marcos-e-feitos` usa uma rota própria no mesmo layout. [Arquitetura](ARCHITECTURE.md) |
+| Interface | CSS global com variáveis, listas, formulários, pontos de quebra e foco visível. `Modal`, `Habits` e `ProjectProgress` já existem. [Componentes](COMPONENTS.md) |
+| Estado e persistência | Snapshot `ritmo_snapshot` e consultas específicas no cliente. O cache de pontuação usa memória e `sessionStorage`. Os registros da aplicação são persistidos no Supabase, sem `localStorage` ou IndexedDB como fonte de dados de domínio. [Banco](DATABASE.md) |
+| Backend, APIs e acesso | Supabase Auth por e-mail e senha, PostgreSQL, RLS e PostgREST. A interface usa o SDK. O Next.js expõe `POST /api/tasks` para importação e `GET /api/health`. O menu da conta oferece saída e a instalação é configurada pelo ambiente. [Autenticação](features/autenticacao.md), [API](API.md), [Dependências](DEPENDENCIES.md) |
+| Recursos existentes | Hoje reúne tarefas e hábitos. Consultar data apresenta tarefas agendadas. Semana, Mês e Ano são relatórios de pontos com utilitários de data reaproveitáveis. Projetos organizam tarefas e marcos. Hábitos guardam marcações diárias e notas. [Tarefas](features/tarefas.md), [Agenda e pontuação](features/agenda-pontuacao.md), [Projetos](features/projetos.md), [Hábitos](features/habitos.md) |
+| Testes e ferramentas | `node:test`, PGlite, checagem de tipos e build na CI. A skill `ritmo`, instalada no ambiente, usa `ritmo.mjs` em Node 22 com autenticação na mesma instalação Supabase. A conexão real entre Codex e frontend será verificada em 1B. [Convenções](CONVENTIONS.md), [Deploy e saúde](features/deploy-saude.md) |
+
+## Regras comuns
+
+- **Arquitetura.** Conservar o shell, a conta e o Supabase existentes. O módulo usa consultas próprias por data, ID e período. `ritmo_snapshot` continua atendendo aos dados de tarefas. Implementar as telas dentro da rota `/treinos`, com filtros de modalidade nas áreas comuns.
+- **Persistência.** Usar colunas tipadas para IDs, vínculos, estados, datas e valores consultáveis. Reservar JSONB validado para estruturas variáveis, como respostas e zonas. Um registro referenciado em outra área mantém o mesmo UUID. A UI e o Codex usam as mesmas operações de domínio.
+- **Integridade.** Derivar o proprietário de `auth.uid()`. Usar RLS, vínculos que conferem a conta e permissões mínimas. Validar limites, unidades, estados e referências no banco. Nas RPCs privilegiadas, usar `search_path` vazio e validar o proprietário explicitamente. Gravar mudanças compostas e seus eventos em uma transação. Usar versão esperada e UUID da operação para detectar concorrência e reenvios.
+- **Datas e histórico.** Usar `America/Sao_Paulo` para o dia da agenda. Prescrição tem data e hora opcional. Execução tem data efetiva e hora quando conhecida. Eventos de alteração usam timestamp com fuso. Preservar o planejado associado ao executado. Campo ausente representa dado indisponível. Zero representa um valor informado.
+- **Privacidade.** Usar sessão da conta e chave publicável. Credenciais ficam no ambiente, sem chave de serviço no frontend ou no script. Consultas retornam o mínimo de perfil e saúde necessário. Evitar cópias sensíveis em cache persistente, logs, exemplos, histórico de comandos e artefatos de CI. Verificações de gravação usam ambiente de teste com dados fictícios.
+- **Documentação e checks.** Colocar o resumo operacional em `docs/features/treinos.md` e atualizar as referências afetadas em `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `BUSINESS_RULES.md`, `CHANGELOG.md` e `README.md` conforme a entrega. Seguir o guia do Next em `node_modules/next/dist/docs/` antes de editar código. Rodar os testes pertinentes e registrar comando e resultado na retomada. O aceite final inclui `npm.cmd test`, `npm.cmd run typecheck` e `npm.cmd run build`.
+
+## 1A — Banco e contrato base
+
+Consulte [Banco](DATABASE.md), [API](API.md), `supabase/migrations/20261228000000_ritmo_task_effort.sql` e `test/tasks.test.mjs`.
+
+- [ ] Criar migração do núcleo esportivo. Sessão com UUID, modalidade, nome, data, horário opcional, duração e PSE previstas, objetivo, status, observações, orientações, justificativa, origem, criação, atualização e versão. O vínculo a ciclo entra em 2A. Permitir mais de uma sessão no mesmo dia.
+- [ ] Separar a execução da prescrição. Gravar data e hora efetivas, duração, PSE e observações realizadas na execução vinculada.
+- [ ] Implementar estados Planejado, Em andamento, Concluído, Parcialmente concluído, Não realizado e Cancelado. Reagendado é um rótulo derivado de evento, com data original e anterior recuperáveis e UUID preservado.
+- [ ] Expor leitura e as escritas iniciais. Registrar alvo, origem declarada, horário, motivo, versões e dados suficientes para reverter as mudanças. Desfazer gera outro evento e falha se sobrescrever execução, versão posterior ou vínculo dependente. Limitar a exposição de dados sensíveis no histórico.
+- [ ] Exercitar o SQL com PGlite seguindo a estrutura atual. Cobrir isolamento entre duas contas, bloqueio de anônimo, vínculo inválido, versões divergentes, reenvio idempotente, rollback e reversão. Atualizar a sequência de migrações exercitada pelo teste de tarefas.
+
+### Aceite de 1A
+
+Duas sessões coexistem na mesma data. Registrar execução preserva a prescrição. Reagendar, repetir a requisição e desfazer preservam o ID e o histórico. A segunda conta e o papel anônimo ficam sem acesso.
+
+## 1B — Frontend e acesso do Codex
+
+Consulte [Arquitetura](ARCHITECTURE.md), [Componentes](COMPONENTS.md), `app/(workspace)/workspace.tsx` e a skill instalada `ritmo`.
+
+- [ ] Criar `app/(workspace)/treinos/page.tsx` e os componentes do módulo. Adicionar Treinos na navegação principal com seleção, navegação direta e retorno às visões de `/`. Reaproveitar sessão, CSS, `Modal`, feedback e utilitários de `app/agenda.mjs`.
+- [ ] Entregar Visão geral com hoje e próxima sessão, e Calendário semanal com passado, futuro e filtros de modalidade. O detalhe reúne prescrição e execução. Tratar carregamento, ausência de registros, erro e atualização depois de gravações externas.
+- [ ] Reutilizar `ritmo.mjs` da skill `ritmo` com as RPCs de Treinos na lista de permissões. Esse script fica na skill instalada, fora do checkout. A pasta `scripts/` da raiz é ignorada pelo Git. Documentar o caminho de uso e os contratos em `docs/features/treinos.md` e nas referências pertinentes. O [catálogo de operações](#catálogo-de-operações-do-codex) tem os nomes para a skill.
+- [ ] Validar que o terminal e o frontend de teste apontam para a mesma instalação e a mesma conta. Conferir navegação direta, teclado, telas estreitas, saída, estados vazios e atualizações vindas do terminal.
+
+### Aceite da fase 1
+
+Criar duas sessões para o mesmo dia pelo Codex e vê-las no frontend. Registrar execução na interface, consultá-la no terminal e desfazer uma alteração elegível. Testar com dados fictícios. Registrar se a integração real ficou bloqueada e por quê.
+
+## 2A — Perfil, disponibilidade e ciclos
+
+Consulte `docs/features/treinos.md`, [Banco](DATABASE.md), [Projetos](features/projetos.md) e o contrato entregue em 1A.
+
+- [ ] Criar perfil esportivo com versões, vigência e origem. Dados pessoais incluem nascimento, sexo, peso, altura, lesões, restrições e limitações atuais.
+- [ ] Registrar na corrida experiência, volume habitual, pace confortável, recordes, FC máxima, de repouso e de limiar, pace de limiar, VO₂ máx. e zonas. Na musculação, guardar experiência, objetivos, exercícios conhecidos, cargas de referência, equipamentos, restrições e divisão preferida. No fortalecimento, registrar dificuldades, mobilidade, assimetrias, regiões de atenção e equipamentos.
+- [ ] Modelar disponibilidade recorrente por dia e horário, duração máxima, possibilidade de duas sessões no dia, preferência por descanso e modalidade e exceções por data.
+- [ ] Cadastrar objetivos com modalidade e prioridade, e provas com data, distância, altimetria, tempo-alvo e prioridade. O vínculo de objetivo a projeto entra em 5B.
+- [ ] Permitir macro, meso e microciclos com intervalos hierárquicos e prioridade de objetivo ou modalidade. Cobrir recuperação, bloco específico, polimento e pós-prova. Vincular sessões a ciclos. Gravar planejamentos compostos em operações atômicas e reversíveis.
+- [ ] Criar áreas de Perfil esportivo e Planejamento. No Calendário, adicionar visão mensal, disponibilidade e conflitos que possam ser constatados pelos horários conhecidos.
+
+### Aceite de 2A
+
+Consultar uma versão anterior dos parâmetros e planejar um ciclo com prioridade e prova. Uma exceção de disponibilidade aparece no calendário. Um lote inválido fica sem gravação parcial.
+
+## 2B — Corrida estruturada
+
+Consulte o contrato de sessão de 1A, o perfil e planejamento de 2A, e `app/agenda.mjs` se houver alteração de calendário.
+
+- [ ] Tipar corrida como regenerativo, rodagem leve ou moderada, longão, intervalado, fartlek, progressivo, limiar, subida, educativos, teste ou competição.
+- [ ] Prescrever blocos ordenados com tipo, distância, duração, repetições, faixa de pace, FC-alvo, zona, recuperação, PSE e instruções.
+- [ ] Permitir resultado geral, por bloco e por repetição com distância, tempo, pace, FC, cadência, potência, altimetria e tempo em zonas quando informados.
+- [ ] Expor as operações de corrida no fluxo de criação, edição e execução. Testar execução parcial, métricas ausentes e consistência entre os blocos realizados e a versão prescrita.
+
+### Aceite da fase 2
+
+Montar um plano com prova, ciclo prioritário e intervalado. Consultar a prescrição original e os resultados individuais depois de registrar só parte das repetições.
+
+## 3A — Biblioteca e musculação
+
+Consulte o contrato do módulo, o modelo de sessão de 1A e [Componentes](COMPONENTS.md).
+
+- [ ] Criar uma biblioteca com nome, descrição, categorias, modalidades, grupos musculares, equipamento, execução, mídia opcional por link, alternativas, progressões, regressões e notas. O mesmo exercício pode participar de mais de uma modalidade.
+- [ ] Criar fichas reutilizáveis e sessões de musculação. Cada sessão guarda a prescrição usada e referencia o exercício original para consulta do histórico, mesmo após editar a ficha.
+- [ ] Prescrever ordem, grupos principal e secundários, séries, faixa de repetições, carga e unidade, descanso, RIR, cadência, técnica, instruções e alternativas. Distinguir peso corporal, assistências, pesos livres, máquinas e resistência de elástico conforme o dado informado.
+- [ ] Registrar cada série por número, aquecimento ou trabalho, carga, repetições, RIR, intervalo, conclusão e notas. Permitir consultar o histórico por exercício e identificar a prescrição correspondente.
+
+### Aceite de 3A
+
+Editar uma ficha sem mudar sessões anteriores. Registrar aquecimento e trabalho, consultar as séries pelo exercício e preservar a diferença entre carga, assistência e resistência.
+
+## 3B — Fortalecimento específico
+
+Consulte o catálogo, a prescrição e as séries entregues em 3A.
+
+- [ ] Reutilizar a biblioteca e a estrutura de séries. Categorizar panturrilhas, sóleo, tibial anterior, glúteos, quadril, posteriores de coxa, quadríceps, core, pés e tornozelos, estabilidade unilateral, equilíbrio, mobilidade, isometria, excêntricos e pliometria.
+- [ ] Adicionar objetivo funcional, região corporal, séries, repetições, duração, tempo de isometria, carga, resistência, lateralidade, intervalo, dificuldade e orientações técnicas conforme o exercício.
+- [ ] Registrar execução separada por lado e dados opcionais para isometrias, resistências e contatos pliométricos. Expor Fortalecimento no filtro e no detalhe compartilhados.
+
+### Aceite da fase 3
+
+Usar um mesmo exercício em musculação e fortalecimento, com um único registro no catálogo. Salvar resultados diferentes por lado, consultar a ficha original e conferir o histórico por exercício.
+
+## 4A — Recuperação, entrevistas e decisões
+
+Consulte o modelo de alterações de 1A, a disponibilidade de 2A, os resultados de 2B e 3B e [Hábitos](features/habitos.md).
+
+- [ ] Registrar recuperação por conta e dia, inclusive sem treino. Campos incluem horas e qualidade do sono, disposição, fadiga física e muscular por região, estresse, motivação, dores musculares e localizadas com intensidade, sintomas, FC de repouso, HRV e observações.
+- [ ] Modelar entrevistas com tipo, data e hora, perguntas/respostas ordenadas, dados estruturados, observações, resumo e interpretação. Permitir edição e referência a uma ou mais sessões. Cobrir avaliação inicial, pré-treino, pós-treino de cada modalidade, recuperação diária, revisão semanal, avaliação mensal, revisão de objetivos e retorno após interrupção.
+- [ ] Registrar decisões com justificativa e operações relacionadas. Uma avaliação pode terminar com manutenção do plano. Para alterações, registrar as versões e permitir reversão conforme as regras comuns.
+- [ ] Criar Avaliações com histórico e edição de recuperação e entrevistas. Expor na Visão geral a ação de registrar recuperação. O vínculo opcional com hábitos entra em 5B.
+- [ ] Expor consulta consolidada por intervalo com perfil vigente, objetivos, disponibilidade, ciclos, provas, treinos das três modalidades, recuperação e resultados recentes. Para detalhes e históricos longos, usar consultas por ID ou período, com paginação.
+
+### Aceite de 4A
+
+Lançar recuperação em dia sem sessão e salvar uma entrevista com perguntas adicionais, sessões relacionadas e decisão de manter o plano. Uma alteração de treino fica ligada à decisão que a motivou e pode ser revertida quando elegível.
+
+## 4B — Skill treinador-pessoal
+
+Consulte o contrato entregue até 4A, a skill `ritmo` e a skill de autoria de skills disponível no ambiente.
+
+- [ ] Criar `.agents/skills/treinador-pessoal/SKILL.md` com o fluxo de consulta, entrevista, decisão, registro e verificação. Fazer uma pergunta por vez e aprofundar conforme a resposta. Verificar o contexto real antes de recomendar e reler dados quando houver conflito de versão.
+- [ ] Criar referências `perfil-esportivo.md`, `metodologia-corrida.md`, `metodologia-musculacao.md`, `metodologia-fortalecimento.md`, `treinamento-concorrente.md` e `periodizacao.md`.
+- [ ] Criar referências `entrevista-inicial.md`, `entrevista-pre-treino.md`, `entrevista-pos-corrida.md`, `entrevista-pos-musculacao.md`, `entrevista-pos-fortalecimento.md` e `revisao-semanal.md`. Cobrir também recuperação diária, avaliação mensal, revisão de objetivos e retorno após interrupção.
+- [ ] Criar `criterios-de-ajuste.md`, `recuperacao.md`, `seguranca.md` e `contrato-ritmo.md`. Incluir objetivo prioritário, disponibilidade, resultados, proximidade de prova, sobreposição de estímulos, fadiga cardiovascular e localizada. Registrar limites relatados, evitar diagnóstico e interromper recomendações de exercício diante de sinais de alerta relevantes. Usar exemplos fictícios e o script compartilhado da skill `ritmo`.
+- [ ] Exercitar cenários de manter o plano, ajustar a semana, desfazer um ajuste e encerrar recomendações por relato de alerta. Documentar as operações que serão completadas em 5A e 5B conforme forem entregues.
+
+### Aceite da fase 4
+
+A skill consulta as três modalidades, conduz entrevista adaptativa, grava uma decisão justificada e verifica o estado resultante por meio dos mesmos registros acessíveis na interface.
+
+## 5A — Evolução e métricas
+
+Consulte [Regras de negócio](BUSINESS_RULES.md), `app/agenda.mjs`, as consultas de histórico e os contratos das três modalidades.
+
+- [ ] Entregar Evolução com recortes por modalidade, métricas integradas e histórico do exercício. Compartilhar as definições das métricas entre frontend e Codex a partir das execuções originais.
+- [ ] Nas métricas gerais, incluir frequência e duração semanais, aderência, PSE, fadiga, recuperação e carga interna por sessão, semana e modalidade. Usar **duração realizada em minutos × PSE realizada**. Informar cobertura e deixar dados incompletos fora da soma. Na aderência, usar a data planejada vigente das sessões elegíveis, excluir canceladas, contar reagendadas uma vez e informar parciais à parte. Agrupar o realizado pela data efetiva.
+- [ ] Na corrida, apresentar quilometragem, pace e FC, eficiência aeróbica em sessões comparáveis com amostra informada, intensidade por zonas, pace previsto versus realizado, evolução de longões e recordes.
+- [ ] Na musculação, apresentar volume de carga por exercício e unidade, séries de trabalho e frequência por grupo muscular, cargas, repetições, RIR e estimativa de 1RM onde o método documentado for aplicável.
+- [ ] No fortalecimento, apresentar frequência por região, volume, resistência, isometrias, resultados por lado, dificuldades e contatos pliométricos quando registrados.
+- [ ] Na análise integrada, apresentar carga interna total, distribuição por modalidade, recuperação muscular e proximidade entre estímulos intensos, incluindo membros inferiores. Apresentar intervalos em horas quando houver horários suficientes, em dias quando houver apenas datas. Preservar as unidades de cada modalidade. O Codex usa o conjunto de métricas e relatos para interpretar recuperação e progressão.
+- [ ] Testar semanas, fuso, status, dados incompletos, correções de execução, unidades distintas e consistência entre a leitura do Codex e a visualização.
+
+### Aceite de 5A
+
+Validar uma semana fictícia das três modalidades com resultado esperado para carga, aderência e volumes. A interface e o terminal retornam os mesmos totais e informam a cobertura dos dados usados.
+
+## 5B — Integrações e aceite final
+
+Consulte [Tarefas](features/tarefas.md), [Projetos](features/projetos.md), [Hábitos](features/habitos.md), `app/(workspace)/workspace.tsx` e o contrato de Treinos.
+
+- [ ] Exibir treinos em Hoje e em Consultar data, com ações que abrem a sessão original. Uma falha na consulta de Treinos permite continuar usando tarefas. No Calendário esportivo, apresentar tarefas agendadas e coincidências de horário quando houver dados suficientes. Uma tarefa só com horário indica um compromisso naquele ponto.
+- [ ] Permitir vínculo opcional entre objetivo esportivo e projeto. Excluir o projeto remove o vínculo e preserva sessões, objetivos, provas e resultados.
+- [ ] Permitir selecionar hábitos existentes de sono e hidratação e ler suas marcações como contexto da recuperação. Medidas esportivas permanecem no registro de recuperação.
+- [ ] Manter sincronização de conclusão de tarefas como evolução optativa. Se solicitada, vincular explicitamente e preservar as regras de data, versão, encerramento e pontuação da operação `ritmo_task`. Exercícios e séries ficam na sessão esportiva.
+- [ ] Conferir as áreas Visão geral, Calendário, Planejamento, Biblioteca, Avaliações, Evolução e Perfil. Corrida, Musculação e Fortalecimento estão acessíveis por filtro e pelo detalhe de sessão. Revisar foco, estados vazios, erros, logout e telas estreitas.
+- [ ] Atualizar a ficha de Treinos, as referências afetadas, os exemplos fictícios do Codex e o changelog. Rodar `npm.cmd test`, `npm.cmd run typecheck` e `npm.cmd run build`. Registrar resultados e pendências ambientais.
+
+### Aceite da fase 5
+
+Um treino aberto a partir de Hoje mantém o mesmo UUID e resultado visto em Treinos e no Codex. Excluir projeto preserva o histórico esportivo. Consultar hábitos usa marcações existentes. Os testes de tarefas, projetos, hábitos e Treinos passam.
+
+## Catálogo de operações do Codex
+
+Os nomes abaixo identificam as capacidades da skill. Agrupar operações afins em RPCs com argumentos explícitos. A implementação começa pela extensão da lista de permissões do `ritmo.mjs` instalado e usa PostgREST com a sessão da conta. Avaliar REST próprio no Next.js, CLI dedicada ou MCP caso surja uma necessidade de integração que o terminal atual não cubra.
+
+| Área | Operações |
+| --- | --- |
+| Contexto e agenda | `consultar_contexto_esportivo`, `consultar_perfil`, `consultar_objetivos`, `consultar_disponibilidade`, `consultar_calendario`, `consultar_treinos` |
+| Acompanhamento | `consultar_resultados`, `consultar_exercicios`, `consultar_historico_exercicio`, `consultar_metricas`, `consultar_recuperacao`, `consultar_entrevistas` |
+| Planejamento e catálogo | `criar_planejamento`, `criar_treino_corrida`, `criar_treino_musculacao`, `criar_treino_fortalecimento`, `criar_exercicio` |
+| Execução e avaliação | `registrar_execucao`, `registrar_serie`, `registrar_entrevista`, `registrar_recuperacao`, `registrar_avaliacao`, `registrar_decisao` |
+| Alterações | `alterar_treino`, `reagendar_treino`, `cancelar_treino`, `desfazer_alteracao` |
+
+As escritas retornam IDs, versões e o identificador da operação. Em caso de timeout, conferir o estado e reaproveitar o identificador no reenvio. Em caso de conflito, consultar a versão atual antes de reavaliar a mudança.
+
+## Registro de retomada
+
+Acrescente uma linha ao fim de cada sessão. Indique arquivos ou contratos úteis para a retomada, comandos com seus resultados e o item que ainda depende de trabalho. Use caminhos e exemplos fictícios.
+
+| Sessão | Estado | Arquivos e decisões | Verificações | Pendência ou próxima sessão |
+| --- | --- | --- | --- | --- |
+| Planejamento | Registrado para revisão | `docs/PLANO-TREINOS.md` | Diagnóstico por leitura do checkout | 1A, quando solicitada |
