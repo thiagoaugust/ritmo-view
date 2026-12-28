@@ -5,8 +5,11 @@ import { agendaRange, asDate, firstDate, lastDate, reportDays, shiftDate } from 
 import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { availabilityFor, calendarConflicts, modalities, type CalendarSession, type Modality } from "./training-calendar";
+import { useTrainingWrite } from "./training-fields";
 import { TrainingPlanning, type TrainingPlan } from "./training-planning";
 import { TrainingProfile } from "./training-profile";
+import { readRunningResults, RunningForm, RunningPrescriptionDetail, RunningResultFields, RunningResultsDetail,
+  type RunningPrescription, type RunningResults } from "./training-running";
 
 const statuses = {
   planned: "Planejado",
@@ -24,7 +27,7 @@ type Summary = CalendarSession & {
   scheduled_on: string;
 };
 
-type Session = Summary & {
+type Session = Summary & RunningPrescription & {
   planned_pse: number | null;
   objective: string | null;
   notes: string | null;
@@ -38,6 +41,8 @@ type Execution = {
   duration_minutes: number | null;
   pse: number | null;
   notes: string | null;
+  running_results: RunningResults | null;
+  running_prescription_version: number | null;
 };
 type ScheduleEvent = {
   action: string;
@@ -90,7 +95,11 @@ export function Training() {
   const [failed, setFailed] = useState<string | null>(null);
   const [plan, setPlan] = useState<TrainingPlan>();
   const [planFailed, setPlanFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [creationBusy, setCreationBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const refreshButton = useRef<HTMLButtonElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
   const today = saoPauloDate.format(new Date());
   const calendar = area === "calendar";
   const scheduleVisible = calendar || area === "overview";
@@ -174,12 +183,20 @@ export function Training() {
 
   const periodLabel = period === "week" ? "Semana" : "Mês";
   const visibleSessions = current?.sessions.filter((session) => !modality || session.modality === modality) ?? [];
+  function closeCreation() {
+    setCreating(false);
+    requestAnimationFrame(() => createButton.current?.focus());
+  }
 
   return <>
     <header className="page-heading">
       <h1>Treinos</h1>
-      <button className="secondary" ref={refreshButton} onClick={refresh}>Atualizar treinos</button>
+      <div className="page-actions">
+        <button className="primary" ref={createButton} onClick={() => { setNotice(""); setCreating(true); }}>Nova corrida</button>
+        <button className="secondary" ref={refreshButton} onClick={refresh}>Atualizar treinos</button>
+      </div>
     </header>
+    {notice && <p className="notice" role="status">{notice}</p>}
     <div className="training-controls">
       <div className="page-actions" role="group" aria-label="Área de Treinos">
         <button className={area === "overview" ? "primary" : "secondary"} aria-pressed={area === "overview"}
@@ -250,6 +267,13 @@ export function Training() {
           <p className="empty">Nenhuma sessão futura planejada.</p>}
       </section>
     </>}
+    {creating && <Modal title="Nova corrida" close={closeCreation} busy={creationBusy}>
+      <RunningForm today={today} setBusy={setCreationBusy} cancel={closeCreation} saved={() => {
+        setNotice("Corrida planejada.");
+        closeCreation();
+        refresh();
+      }} />
+    </Modal>}
     {selected && <TrainingDetail key={selected.id} id={selected.id} today={today} revision={revision}
       refresh={refresh} close={() => {
         setSelected(null);
@@ -262,7 +286,7 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
   id: string; today: string; revision: number; refresh: () => void; close: () => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>();
-  const [editing, setEditing] = useState<Detail | null>(null);
+  const [editing, setEditing] = useState<{ kind: "execution" | "prescription"; data: Detail } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
@@ -273,9 +297,9 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
       try {
         const [planned, performed, history] = await Promise.all([
           supabase!.from("training_sessions")
-            .select(summaryColumns + ",planned_pse,objective,notes,instructions,justification,version")
+            .select(summaryColumns + ",planned_pse,objective,notes,instructions,justification,version,running_type,running_blocks")
             .eq("id", id).abortSignal(controller.signal).maybeSingle().overrideTypes<Session, { merge: false }>(),
-          supabase!.from("training_executions").select("performed_on,performed_time,duration_minutes,pse,notes")
+          supabase!.from("training_executions").select("performed_on,performed_time,duration_minutes,pse,notes,running_results,running_prescription_version")
             .eq("session_id", id).abortSignal(controller.signal).maybeSingle().overrideTypes<Execution, { merge: false }>(),
           supabase!.rpc("ritmo_training_history", { session_id: id }).abortSignal(controller.signal),
         ]);
@@ -293,6 +317,15 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
 
   const rescheduled = detail?.history.findLast((event) => event.is_effective_reschedule);
   const original = detail?.history.find((event) => event.action === "create");
+  function leaveForm() {
+    setEditing(null);
+    refresh();
+  }
+  function saved(message: string) {
+    setNotice(message);
+    setDetail(undefined);
+    leaveForm();
+  }
   return <Modal title={detail?.session.name ?? "Detalhes do treino"} close={close} busy={busy}>
     {notice && <p className="notice" role="status">{notice}</p>}
     {failed && <div className="load-error" role="alert">Não foi possível atualizar os detalhes.{" "}
@@ -300,13 +333,10 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
     </div>}
     {detail === undefined && !failed && <p role="status">Carregando detalhes…</p>}
     {detail === null && !failed && <p className="empty">Este treino está indisponível.</p>}
-    {editing ? <ExecutionForm detail={editing} today={today} setBusy={setBusy}
-      cancel={() => { setEditing(null); refresh(); }} refresh={refresh} saved={() => {
-        setNotice("Execução registrada.");
-        setDetail(undefined);
-        setEditing(null);
-        refresh();
-      }} /> : detail && <>
+    {editing?.kind === "prescription" ? <RunningForm session={editing.data.session} today={today} setBusy={setBusy}
+      cancel={leaveForm} saved={() => saved("Prescrição atualizada.")} /> :
+      editing?.kind === "execution" ? <ExecutionForm detail={editing.data} today={today} setBusy={setBusy}
+        cancel={leaveForm} saved={() => saved("Execução registrada.")} /> : detail && <>
       <p>{modalities[detail.session.modality]} · {statuses[detail.session.status]}{rescheduled && " · Reagendado"}</p>
       <section className="section" aria-label="Prescrição">
         <h3>Prescrição</h3>
@@ -323,6 +353,11 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
           {detail.session.justification && <><dt>Justificativa</dt><dd>{detail.session.justification}</dd></>}
           {detail.session.notes && <><dt>Observações</dt><dd>{detail.session.notes}</dd></>}
         </dl>
+        <RunningPrescriptionDetail session={detail.session} />
+        {detail.session.modality === "running" && detail.session.status === "planned" && <div className="dialog-actions">
+          <button className="secondary" disabled={failed}
+            onClick={() => { setNotice(""); setEditing({ kind: "prescription", data: detail }); }}>Editar prescrição</button>
+        </div>}
       </section>
       <section className="section" aria-label="Execução">
         <h3>Execução</h3>
@@ -332,8 +367,10 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
           <dt>PSE realizada</dt><dd>{detail.execution.pse === null ? "—" : numberFormat.format(detail.execution.pse)}</dd>
           {detail.execution.notes && <><dt>Observações</dt><dd>{detail.execution.notes}</dd></>}
         </dl> : <p className="empty">Nenhuma execução registrada.</p>}
+        {detail.execution && <RunningResultsDetail result={detail.execution.running_results}
+          version={detail.execution.running_prescription_version} />}
         {detail.session.status !== "not_done" && detail.session.status !== "canceled" && <div className="dialog-actions">
-          <button className="primary" disabled={failed} onClick={() => { setNotice(""); setEditing(detail); }}>
+          <button className="primary" disabled={failed} onClick={() => { setNotice(""); setEditing({ kind: "execution", data: detail }); }}>
             {detail.execution ? "Corrigir execução" : "Registrar execução"}
           </button>
         </div>}
@@ -342,21 +379,28 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
   </Modal>;
 }
 
-function ExecutionForm({ detail, today, cancel, refresh, saved, setBusy }: {
-  detail: Detail; today: string; cancel: () => void; refresh: () => void; saved: () => void; setBusy: (busy: boolean) => void;
+function ExecutionForm({ detail, today, cancel, saved, setBusy }: {
+  detail: Detail; today: string; cancel: () => void; saved: () => void; setBusy: (busy: boolean) => void;
 }) {
   const { session, execution } = detail;
-  const [busy, setSaving] = useState(false);
+  const writer = useTrainingWrite("ritmo_training", setBusy);
   const [error, setError] = useState("");
-  const pending = useRef<{ id: string; payload: string } | null>(null);
-  const writing = useRef(false);
+  const busy = writer.saving;
+  const running = session.modality === "running";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (writing.current) return;
     const fields = new FormData(event.currentTarget);
     const minutes = String(fields.get("duration_minutes"));
     const pse = String(fields.get("pse"));
+    let runningResults: RunningResults | undefined;
+    try {
+      if (running) runningResults = readRunningResults(fields, session.running_blocks ?? []);
+    } catch (failure) {
+      setError((failure as Error).message);
+      return;
+    }
+    setError("");
     const data = {
       status: String(fields.get("status")),
       performed_on: String(fields.get("performed_on")),
@@ -364,49 +408,19 @@ function ExecutionForm({ detail, today, cancel, refresh, saved, setBusy }: {
       duration_minutes: minutes === "" ? null : Number(minutes),
       pse: pse === "" ? null : Number(pse),
       notes: String(fields.get("notes")).trim() || null,
+      ...(running && { running_results: runningResults }),
     };
-    const payload = JSON.stringify(data);
-    if (pending.current && pending.current.payload !== payload) {
-      setError("A confirmação está pendente. Reenvie os mesmos dados ou volte ao detalhe para conferir a execução.");
-      return;
-    }
-    pending.current ??= { id: crypto.randomUUID(), payload };
-    writing.current = true;
-    setSaving(true);
-    setBusy(true);
-    setError("");
-    try {
-      const response = await supabase!.rpc("ritmo_training", {
-        action: "record_execution",
-        session_id: session.id,
-        operation_id: pending.current.id,
-        origin: "interface",
-        expected_version: session.version,
-        data,
-      });
-      if (response.error) {
-        if (response.status === 0 || response.status >= 500) throw response.error;
-        pending.current = null;
-        if (response.error.code === "PT409") {
-          setError("Este treino foi alterado. Volte ao detalhe e confira os dados atualizados.");
-          refresh();
-        } else {
-          setError("Não foi possível registrar a execução. Confira os dados e tente novamente.");
-        }
-        return;
-      }
-      saved();
-    } catch {
-      setError("Não foi possível confirmar o registro. Reenvie os mesmos dados ou volte ao detalhe para conferi-lo.");
-      refresh();
-    } finally {
-      writing.current = false;
-      setBusy(false);
-      setSaving(false);
-    }
+    const result = await writer.write({ action: "record_execution", session_id: session.id, expected_version: session.version, data });
+    if (result) saved();
   }
 
-  return <form onSubmit={submit}>
+  return <form onSubmit={submit} onInvalidCapture={(event) => {
+    let panel = (event.target as Element).closest("details");
+    while (panel) {
+      panel.open = true;
+      panel = panel.parentElement?.closest("details") ?? null;
+    }
+  }}>
     <label>Resultado<select name="status" disabled={busy} autoFocus
       defaultValue={session.status === "partially_completed" ? session.status : "completed"}>
       <option value="completed">Concluído</option>
@@ -421,7 +435,8 @@ function ExecutionForm({ detail, today, cancel, refresh, saved, setBusy }: {
     <label>PSE realizada<input name="pse" type="number" min={0} max={10} step="any"
       defaultValue={execution?.pse ?? ""} disabled={busy} /></label>
     <label>Observações<textarea name="notes" maxLength={4000} defaultValue={execution?.notes ?? ""} disabled={busy} /></label>
-    {error && <p className="error" role="alert">{error}</p>}
+    {running && <RunningResultFields session={session} result={execution?.running_results} busy={busy} />}
+    {(error || writer.error) && <p className="error" role="alert">{error || writer.error}</p>}
     <div className="dialog-actions">
       <button className="secondary" type="button" disabled={busy} onClick={cancel}>Voltar ao detalhe</button>
       <button className="primary" disabled={busy}>{busy ? "Salvando…" : "Salvar execução"}</button>

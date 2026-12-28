@@ -47,7 +47,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_delete_project`, `ritmo_delete_completed_task` | Excluir projeto ou tarefa concluída | [Engavetamento](../supabase/migrations/20261223000013_ritmo_archive_projects.sql) |
 | `ritmo_milestones(start_on, end_on)` | Listar registros pessoais no intervalo, sem carregar descrição | [Registros pessoais](../supabase/migrations/20261223000005_ritmo_milestones.sql) |
 | `ritmo_habit_snapshot`, `ritmo_set_habit_done`, `ritmo_set_day_rating` | Ler painel e dia selecionado, gravar marcação ou nota | [Hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) |
-| `ritmo_training`, `ritmo_training_history` | Gravar sessão e execução, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql) |
+| `ritmo_training`, `ritmo_training_history` | Gravar sessão, execução e corrida estruturada, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql), [Corrida](../supabase/migrations/20261228000003_ritmo_running.sql) |
 | `ritmo_training_profile`, `ritmo_save_training_profile`, `ritmo_training_plan`, `ritmo_save_training_plan` | Consultar e versionar perfil e planejamento esportivo | [Perfil e planejamento](../supabase/migrations/20261228000002_ritmo_training_planning.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
@@ -58,17 +58,37 @@ Consultas diretas usam `score_events` no relatório de período e `tasks` no rel
 
 | `action` | Campos de `data` |
 | --- | --- |
-| `create` | Obrigatórios `modality`, `name` e `scheduled_on`. Opcionais `scheduled_time`, `planned_duration_minutes`, `planned_pse`, `objective`, `notes`, `instructions`, `justification` |
+| `create` | Obrigatórios `modality`, `name` e `scheduled_on`. Opcionais `scheduled_time`, `planned_duration_minutes`, `planned_pse`, `objective`, `notes`, `instructions`, `justification`. Na corrida, aceita `running_type` e `running_blocks` |
 | `edit` | Campos de `create` exceto `scheduled_on` e `scheduled_time`. Omitir mantém o valor. `null` limpa um campo opcional |
 | `reschedule` | `scheduled_on` obrigatório. `scheduled_time` omitido ou `null` deixa a sessão sem horário |
-| `record_execution` | `status` (`completed` ou `partially_completed`) e `performed_on` obrigatórios. `performed_time`, `duration_minutes`, `pse` e `notes` opcionais. Uma correção substitui a execução e deixa os campos opcionais omitidos como ausentes |
+| `record_execution` | `status` (`completed` ou `partially_completed`) e `performed_on` obrigatórios. `performed_time`, `duration_minutes`, `pse` e `notes` opcionais. Uma correção substitui esses campos. Na corrida, `running_results` omitido preserva os resultados estruturados e `null` os limpa |
 | `start`, `miss`, `cancel`, `undo` | `{}` |
 
 Use `YYYY-MM-DD` para datas e `HH:MM` ou `HH:MM:SS` para horários. O nome aceita até 160 caracteres. Os demais textos da prescrição e execução aceitam até 4.000. Durações usam minutos inteiros de 0 a 10.080 e PSE aceita valores de 0 a 10. Modalidades e consultas estão na [ficha de Treinos](features/treinos.md).
 
 A resposta `{ session_id, operation_id, version }` identifica a versão gravada. Após timeout, reenvie a mesma operação com os mesmos argumentos para recuperar a resposta original. Alterar os argumentos com o mesmo `operation_id` é inválido. Em `409` (`PT409`), releia o estado antes de decidir se cabe uma nova operação. A projeção de `ritmo_training_history(session_id)` retorna ação, origem, horário do evento, versões, agenda anterior e posterior, `undoes_operation_id` e `is_effective_reschedule`.
 
-A rota `/treinos` lê `training_sessions` e `training_executions` e grava a execução com `action: "record_execution"`. A skill `ritmo` permite leitura das duas tabelas e acesso às duas RPCs com a mesma conta. Veja os [comandos de terminal](features/treinos.md#terminal-do-codex).
+A rota `/treinos` lê `training_sessions` e `training_executions` e usa `ritmo_training` para criar ou editar uma prescrição de corrida e registrar execuções. A skill `ritmo` permite leitura das duas tabelas e acesso às duas RPCs com a mesma conta. Veja os [comandos de terminal](features/treinos.md#terminal-do-codex).
+
+#### Corrida estruturada
+
+- Em `create` e `edit`, `running_type` aceita `recovery`, `easy`, `moderate`, `long`, `interval`, `fartlek`, `progression`, `threshold`, `hills`, `drills`, `test` e `race`.
+- `running_blocks` usa a ordem da lista e exige um `running_type`. Cada bloco tem `kind` (`warmup`, `work`, `recovery`, `cooldown` ou `drill`). Use quando disponíveis `distance_m`, `duration_seconds`, `repetitions` (1 a 100, padrão 1), o par `pace_min_seconds` e `pace_max_seconds` (s/km), `target_hr` (bpm), `zone` (nome), `recovery_seconds`, `pse` e `instructions`. A lista aceita até 50 blocos.
+- `running_results` aceita métricas em `overall` e uma lista `blocks` de objetos `{block, metrics, repetitions}`. Cada repetição realizada usa `{repetition, metrics}`. `block` e `repetition` começam em 1, precisam corresponder à prescrição e aparecem uma única vez no nível correspondente. Envie somente os blocos e as repetições que deseja registrar. `metrics` é opcional.
+- Cada conjunto de métricas aceita `distance_m`, `time_seconds`, `pace_seconds` (s/km), `hr` (bpm), `cadence_spm` (passos/min), `power_w`, `ascent_m`, `descent_m` e `zone_seconds` (objeto de nome de zona para segundos). Omita uma métrica indisponível. `running_prescription_version` em `training_executions` identifica a versão da sessão usada na primeira execução e permanece igual nas correções.
+
+Exemplo de `data` para uma execução parcial.
+
+```json
+{
+  "status": "partially_completed",
+  "performed_on": "2026-12-28",
+  "running_results": {
+    "overall": { "distance_m": 2200, "ascent_m": 0 },
+    "blocks": [{ "block": 2, "repetitions": [{ "repetition": 1, "metrics": { "time_seconds": 96 } }] }]
+  }
+}
+```
 
 ### Perfil e planejamento
 

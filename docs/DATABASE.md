@@ -16,8 +16,8 @@ PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem 
 | `public.habits` | PK `(user_id, id)`. `title`, `started_on` |
 | `public.habit_completions` | PK `(user_id, habit_id, day)`. FK ao hábito da conta em cascata |
 | `public.habit_day_ratings` | PK `(user_id, day)`. `rating` |
-| `public.training_sessions` | PK global `id`. Prescrição, modalidade, agenda, estado, origem e versão. `active_id` corresponde a `id` enquanto a sessão está visível |
-| `public.training_executions` | PK `(user_id, session_id)`. Data, hora, duração, PSE e notas realizadas. FK à sessão ativa da mesma conta |
+| `public.training_sessions` | PK global `id`. Prescrição, modalidade, agenda, estado, origem e versão. Na corrida, `running_type` tem valores restritos e `running_blocks` guarda uma lista JSONB validada. `active_id` corresponde a `id` enquanto a sessão está visível |
+| `public.training_executions` | PK `(user_id, session_id)`. Data, hora, duração, PSE e notas realizadas. FK à sessão ativa da mesma conta. `running_results` usa JSONB validado e `running_prescription_version` referencia o evento da versão prescrita |
 | `ritmo_private.training_events` | PK `(user_id, operation_id)`. Alvo, origem, motivo, timestamp, versões, agenda anterior e posterior, operação desfeita, resumo de verificação do pedido e valores anteriores privados. FK à sessão da mesma conta |
 | `ritmo_private.training_profiles` | PK `(user_id, version)`. Vigência, origem e parâmetros esportivos tipados. Recordes, zonas e cargas usam JSONB validado. UUID da operação único por conta |
 | `ritmo_private.training_plan_versions` | PK `(user_id, version)`. Operação, origem, data e versão do conjunto. A reversão cria uma versão que aponta para o conjunto anterior |
@@ -44,3 +44,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Cotas](../supabase/migrations/20261223000010_ritmo_task_quotas.sql), [hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) e [esforço](../supabase/migrations/20261228000000_ritmo_task_effort.sql).
 - [Núcleo de Treinos](../supabase/migrations/20261228000001_ritmo_training.sql).
 - [Perfil e planejamento de Treinos](../supabase/migrations/20261228000002_ritmo_training_planning.sql).
+- [Corrida estruturada](../supabase/migrations/20261228000003_ritmo_running.sql).

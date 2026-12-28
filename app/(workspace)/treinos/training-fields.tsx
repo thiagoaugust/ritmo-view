@@ -39,14 +39,21 @@ export function readTrainingFields(form: FormData, fields: Field[], prefix = "")
   }));
 }
 
-export function useTrainingWrite(rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan") {
+type TrainingWriteArgs =
+  | { expected_version: number; data?: object; undo_operation_id?: string }
+  | { action: "create" | "edit" | "record_execution"; session_id: string; expected_version?: number; data: object };
+
+export function useTrainingWrite(
+  rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan" | "ritmo_training",
+  setModalBusy?: (busy: boolean) => void,
+) {
   const pending = useRef<{ id: string; payload: string } | null>(null);
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
 
-  async function write(args: { expected_version: number; data?: object; undo_operation_id?: string }) {
+  async function write(args: TrainingWriteArgs) {
     if (busy.current) return null;
     const payload = JSON.stringify(args);
     if (pending.current && pending.current.payload !== payload) {
@@ -56,6 +63,7 @@ export function useTrainingWrite(rpc: "ritmo_save_training_profile" | "ritmo_sav
     pending.current ??= { id: crypto.randomUUID(), payload };
     busy.current = true;
     setSaving(true);
+    setModalBusy?.(true);
     setError("");
     try {
       const result = await supabase!.rpc(rpc, { ...args, operation_id: pending.current.id, origin: "interface" });
@@ -75,6 +83,7 @@ export function useTrainingWrite(rpc: "ritmo_save_training_profile" | "ritmo_sav
     } finally {
       busy.current = false;
       setSaving(false);
+      setModalBusy?.(false);
     }
   }
 

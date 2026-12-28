@@ -52,6 +52,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000000_ritmo_task_effort.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000001_ritmo_training.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000002_ritmo_training_planning.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000003_ritmo_running.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -981,5 +982,70 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await train("reschedule", session, 1, { scheduled_on: future });
     await assert.rejects(savePlan(4, null, randomUUID(), unlink.operation_id), { code: "PT409" });
     assert.deepEqual((await readPlan()).links, []);
+  });
+
+  await t.test("preserva a prescrição de um intervalado ao registrar parte das repetições", async () => {
+    const session = randomUUID();
+    const train = async (action, version, data, operation = randomUUID(), undo = null) => (await db.query(
+      "select public.ritmo_training($1, $2, $3, 'codex', $4, $5, null, $6) as result",
+      [action, session, operation, version, data, undo],
+    )).rows[0].result;
+    const planned = { modality: "running", name: "Intervalado fictício", scheduled_on: today, running_type: "interval",
+      running_blocks: [
+        { kind: "warmup", duration_seconds: 600 },
+        { kind: "work", distance_m: 400, repetitions: 5, pace_min_seconds: 235, pace_max_seconds: 245,
+          target_hr: 160, zone: "Z4", recovery_seconds: 90, pse: 7, instructions: "Manter o ritmo" },
+        { kind: "cooldown", duration_seconds: 600 },
+      ] };
+    await assert.rejects(train("create", null, { ...planned, modality: "strength" }), { code: "23514" });
+    await assert.rejects(train("create", null, { ...planned, running_blocks: [{ kind: "work", repetitions: 1.5 }] }), { code: "23514" });
+    assert.equal((await train("create", null, planned)).version, 1);
+    const edit = await train("edit", 1, { running_blocks: [{ kind: "work", repetitions: 3 }] });
+    await train("undo", 2, {}, randomUUID(), edit.operation_id);
+
+    const race = { id: randomUUID(), name: "Prova fictícia de 5 km", race_on: tomorrow, distance_m: 5000, priority: 1 };
+    const goal = { id: randomUUID(), name: "Completar a prova", modality: "running", priority: 1 };
+    const cycle = { id: randomUUID(), name: "Ciclo específico", level: "macro", phase: "specific",
+      starts_on: today, ends_on: tomorrow, goal_id: goal.id, race_id: race.id };
+    const plan = { availability: [], goals: [goal], races: [race], cycles: [cycle],
+      links: [{ session_id: session, cycle_id: cycle.id }] };
+    const version = (await db.query("select public.ritmo_training_plan()->>'version' as version")).rows[0].version;
+    await db.query("select public.ritmo_save_training_plan($1, $2, 'codex', $3)", [Number(version), randomUUID(), plan]);
+    const storedPlan = (await db.query("select public.ritmo_training_plan() as result")).rows[0].result;
+    assert.deepEqual(storedPlan.links, plan.links);
+    assert.equal(storedPlan.cycles[0].race_id, race.id);
+    assert.equal(storedPlan.goals[0].priority, 1);
+
+    const results = { overall: { distance_m: 2200, time_seconds: 1200, ascent_m: 0, zone_seconds: { Z1: 600, Z4: 180 } },
+      blocks: [{ block: 2, metrics: { distance_m: 800 }, repetitions: [
+        { repetition: 1, metrics: { time_seconds: 96, pace_seconds: 240, hr: 158, cadence_spm: 172, power_w: 230, descent_m: 0 } },
+        { repetition: 3 },
+      ] }] };
+    const execution = { status: "partially_completed", performed_on: today, running_results: results };
+    await assert.rejects(train("record_execution", 2, execution), { code: "PT409" });
+    for (const invalid of [
+      { blocks: [{ block: 4 }] },
+      { blocks: [{ block: 2, repetitions: [{ repetition: 6 }] }] },
+      { blocks: [{ block: 2, repetitions: [{ repetition: 1 }, { repetition: 1 }] }] },
+      { overall: { zone_seconds: { Z1: "600" } } },
+    ]) {
+      await assert.rejects(train("record_execution", 3, { ...execution, running_results: invalid }), { code: "22023" });
+    }
+    assert.deepEqual((await db.query("select session_id from public.training_executions where session_id = $1", [session])).rows, []);
+    const operation = randomUUID();
+    assert.equal((await train("record_execution", 3, execution, operation)).version, 4);
+    assert.equal((await train("record_execution", 3, execution, operation)).version, 4);
+    await assert.rejects(train("record_execution", 3, { ...execution, running_results: {} }, operation), { code: "22023" });
+    await assert.rejects(train("edit", 4, { running_blocks: [] }));
+    await train("record_execution", 4, { status: execution.status, performed_on: today, notes: "Correção fictícia" });
+    const read = async () => (await db.query(`select s.status, s.running_type, s.running_blocks, x.running_results, x.running_prescription_version
+      from public.training_sessions s join public.training_executions x on (s.user_id, s.id) = (x.user_id, x.session_id)
+      where s.id = $1`, [session])).rows;
+    assert.deepEqual(await read(), [{ status: "partially_completed", running_type: "interval",
+      running_blocks: planned.running_blocks, running_results: results, running_prescription_version: 3 }]);
+    await actAs(other);
+    assert.deepEqual(await read(), []);
+    await assert.rejects(train("record_execution", 5, execution));
+    await actAs(owner);
   });
 });

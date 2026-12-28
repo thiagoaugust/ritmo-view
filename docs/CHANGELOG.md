@@ -8,6 +8,7 @@ A versão declarada é `1.0.0`. Os itens anteriores à documentação seguem os 
 - Núcleo de Treinos com prescrição e execução separadas, escrita versionada e idempotente, histórico e reversão sob controle de acesso por conta.
 - Página de Treinos com visão geral, calendário semanal, filtros e registro de execução. A skill `ritmo` usa o mesmo contrato de Treinos no terminal.
 - Perfil esportivo com versões e vigência, planejamento reversível de objetivos, provas e ciclos e calendário mensal com disponibilidade e conflitos.
+- Prescrição de corrida com tipos e blocos ordenados, resultados parciais por bloco e repetição e referência à versão prescrita.
 - Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
 
 ## Histórico
