@@ -10,6 +10,12 @@ Em **Detalhes**, confira a prescrição, a execução e a agenda anterior de um 
 
 As consultas usam o dia de São Paulo e são renovadas ao voltar à aba, a cada minuto com a aba visível, ao usar **Atualizar treinos** e depois de salvar uma execução. Os resultados ficam em memória enquanto a rota está aberta.
 
+### Integrações com a agenda
+
+Em **Hoje** ou **Consultar data**, use **Detalhes** em **Treinos agendados**. O link `/treinos?session=<UUID>` abre a prescrição e a execução originais. Se a consulta esportiva falhar, as tarefas continuam disponíveis e a lista de treinos oferece uma nova tentativa.
+
+No **Calendário** esportivo, as tarefas abertas agendadas aparecem no seu dia, exceto as de projetos engavetados. A tarefa com hora marca um ponto no dia. O calendário avisa se esse ponto coincide com o início de um treino ou cai dentro da duração prevista. Os avisos consideram todas as modalidades e excluem treinos cancelados ou não realizados.
+
 ## Corrida estruturada
 
 Use **Nova corrida** para escolher o tipo e prescrever os blocos na ordem em que devem ser feitos. Use **Subir bloco** para mudar a ordem. Em uma corrida planejada, **Editar prescrição** permite revisar essa sequência. As corridas criadas antes da migração podem receber tipo e blocos enquanto estiverem planejadas. Em **Planejamento**, vincule o treino a um ciclo com a prova e o objetivo correspondentes.
@@ -38,11 +44,14 @@ Ao registrar a execução, use o mesmo número de série com **Esquerdo** e **Di
 
 - Em **Perfil esportivo**, salve uma nova versão com a data de vigência. Consulte uma versão anterior pelo número, ou abra o perfil vigente. Para editar, parta da versão mais recente. Os campos registram dados pessoais e parâmetros de corrida, musculação e fortalecimento. Os grupos Recordes, Zonas e Cargas de referência aceitam linhas estruturadas. Pace usa segundos por quilômetro.
 - Em **Planejamento**, inclua regras de disponibilidade, objetivos, provas, ciclos e vínculos em um rascunho. Crie os ciclos superiores antes de selecioná-los como pai. Para vincular um treino existente, selecione seu dia, o treino e o ciclo que contém essa data. Use **Salvar planejamento** para gravar o conjunto e **Desfazer última gravação** para recuperar a versão anterior quando os vínculos ainda forem válidos.
+- Ao editar um objetivo, escolha um **Projeto (opcional)** da sua conta. Excluir o projeto remove o vínculo e preserva o objetivo, as provas, as sessões e os resultados esportivos.
 - Cadastre uma janela por dia da semana. Uma exceção substitui toda a regra recorrente no dia indicado. Marque **Dia indisponível** para bloquear a disponibilidade e **Preferir descanso** para indicar uma preferência. A duração máxima é a soma prevista no dia. O calendário apresenta as janelas, as preferências, as provas e o ciclo dos treinos vinculados. Os avisos usam os treinos de todas as modalidades daquele dia, inclusive com filtro ativo. A sobreposição exige horários e durações positivas conhecidos. Sessões canceladas ou não realizadas ficam fora dos avisos.
 
 ## Avaliações e recuperação
 
 Na **Visão geral**, use **Registrar recuperação** para lançar ou corrigir os dados de um dia, mesmo sem treino. Informe sono, disposição, fadiga, estresse, motivação, dores, sintomas e medições disponíveis. As listas por região permitem registrar intensidades separadas.
+
+Em **Hábitos do dia**, selecione os hábitos de sono e hidratação que deseja associar a esse registro. A tela lê a marcação existente na data selecionada e distingue um dia sem marcação de um dia anterior ao início do hábito. Horas de sono e as demais medidas esportivas são registradas nos campos de recuperação.
 
 Em **Avaliações**, filtre o histórico por período e abra um registro para editar. Em **Nova entrevista**, informe tipo, data e horário, acrescente perguntas e respostas e vincule sessões pela data planejada. Depois de salvar, reabra a entrevista para consultar suas decisões ou registrar a justificativa para manter o plano. Ajustes de treino justificados e reversões usam o [contrato de avaliações](../API.md#recuperação-entrevistas-e-decisões).
 
@@ -84,8 +93,10 @@ Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. P
 
 Para consultar evolução, use o mesmo comando `rpc ritmo_training_context` e envie `{"metrics_week":"2026-12-28","metrics_modality":null}` em `intervalo.json`. O resultado tem os totais e as coberturas da interface. A consulta depende da migração de métricas. [Argumentos e retorno](../API.md#evolução-e-métricas).
 
+Para consultar os vínculos e as marcações de um dia fictício, envie `{"start_on":"2026-12-28","end_on":"2026-12-28"}`. Leia `goals[].project_id` e `recovery[].habit_context`. Para conferir o treino aberto da agenda, use o UUID do link em `training_sessions` e `training_executions`. [Integrações no contrato](../API.md#perfil-e-planejamento).
+
 O script instalado precisa permitir `ritmo_training_context`, `ritmo_save_training_assessment`, `ritmo_strength_history` e `ritmo_save_strength_catalog`. Para conferência no terminal, permita somente `GET` em `training_exercises`, `training_strength_templates`, `training_strength_prescriptions`, `training_strength_items`, `training_strength_sets`, `training_recovery_current`, `training_recovery`, `training_interviews_current`, `training_interviews`, `training_interview_sessions`, `training_decisions` e `training_decision_changes`. Use a migração de 4A no ambiente configurado antes de operar avaliações. [Fluxo de registro, conflito e reversão](../../.agents/skills/treinador-pessoal/references/contrato-ritmo.md).
 
 ## Verificação
 
-`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica o calendário, as três modalidades, os vínculos, as versões e a recuperação diária. O teste de avaliações cobre entrevista com sessões, decisão de manter, alteração reversível, reenvio, isolamento e rollback. O teste de evolução verifica carga, aderência, volumes por unidade, intervalo em São Paulo, dados incompletos e correções. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).
+`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica o calendário, as três modalidades, as versões e a recuperação diária. Os testes de integração conferem a exclusão do vínculo ao projeto, a preservação esportiva, a leitura das marcações e o isolamento entre contas. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).

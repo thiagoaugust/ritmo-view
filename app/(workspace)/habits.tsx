@@ -5,7 +5,7 @@ import { Modal } from "./modal";
 
 type Habit = { id: string; title: string; started_on: string };
 type Comparison = { done_days: number; done_average: number | null; missed_days: number; missed_average: number | null };
-type HabitSnapshot = {
+export type HabitSnapshot = {
   habits: Habit[];
   done: { habit_id: string; day: string }[];
   rating: number | null;

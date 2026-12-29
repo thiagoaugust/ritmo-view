@@ -57,6 +57,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000005_ritmo_running_strength.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000006_ritmo_training_assessments.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000007_ritmo_training_metrics.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000008_ritmo_training_integrations.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -957,7 +958,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     const operation = randomUUID();
     assert.equal((await savePlan(0, data, operation)).version, 1);
     const stored = await readPlan();
-    assert.deepEqual(stored.goals, [goal]);
+    assert.deepEqual(stored.goals, [{ ...goal, project_id: null }]);
     assert.deepEqual(stored.races, [race]);
     assert.equal(stored.availability.find(({ on_date }) => on_date === tomorrow).unavailable, true);
     assert.deepEqual(stored.links, data.links);
@@ -1391,6 +1392,75 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await db.exec("set role anon");
     await assert.rejects(metrics(), { code: "42501" });
     await db.exec("set role authenticated");
+    await actAs(owner);
+  });
+
+  await t.test("remove o projeto vinculado de todas as versões e preserva o histórico esportivo", async () => {
+    const [project, foreignProject, category, goal, race, session] = Array.from({ length: 6 }, () => randomUUID());
+    for (const [user, id] of [[owner, project], [other, foreignProject]]) {
+      await actAs(user);
+      await db.query("select public.ritmo_category('create', $1, 'Esporte fictício')", [category]);
+      await db.query("select public.ritmo_create_project($1, 'Projeto fictício', $2)", [id, category]);
+    }
+    await actAs(owner);
+    const readPlan = async () => (await db.query("select public.ritmo_training_plan() as plan")).rows[0].plan;
+    const savePlan = (version, data, id, undo = null) => db.query(
+      "select public.ritmo_save_training_plan($1, $2, 'codex', $3, $4)", [version, id, data, undo]);
+    const train = (action, version, data) => db.query("select public.ritmo_training($1, $2, $3, 'codex', $4, $5)",
+      [action, session, randomUUID(), version, data]);
+    await train("create", null, { name: "Corrida fictícia", modality: "running", scheduled_on: today });
+    await train("record_execution", 1, { status: "completed", performed_on: today, duration_minutes: 30 });
+    const plan = await readPlan();
+    const objective = { id: goal, name: "Objetivo fictício", modality: "running", priority: 1 };
+    const data = { availability: [], cycles: [], links: [], goals: [{ ...objective, project_id: project }],
+      races: [{ id: race, name: "Prova fictícia", race_on: today, distance_m: 5000, priority: 1 }] };
+    await assert.rejects(savePlan(plan.version, { ...data, goals: [{ ...objective, project_id: foreignProject }] }, randomUUID()),
+      { code: "23503" });
+    assert.equal((await readPlan()).version, plan.version);
+    await savePlan(plan.version, data, randomUUID());
+    assert.equal((await readPlan()).goals[0].project_id, project);
+    const latest = randomUUID();
+    await savePlan(plan.version + 1, { ...data, goals: [objective] }, latest);
+    assert.equal((await readPlan()).goals[0].project_id, project);
+    await db.query("select public.ritmo_delete_project($1)", [project]);
+    assert.deepEqual((await readPlan()).goals, [{ ...objective, project_id: null }]);
+    await savePlan(plan.version + 2, null, randomUUID(), latest);
+    assert.deepEqual((await readPlan()).goals, [{ ...objective, project_id: null }]);
+    assert.equal((await readPlan()).races[0].id, race);
+    assert.deepEqual((await db.query("select id, status from public.training_sessions where id = $1", [session])).rows,
+      [{ id: session, status: "completed" }]);
+    assert.deepEqual((await db.query("select duration_minutes from public.training_executions where session_id = $1", [session])).rows,
+      [{ duration_minutes: 30 }]);
+  });
+
+  await t.test("lê hábitos vinculados na data da recuperação e protege vínculos entre contas", async () => {
+    const [hydration, foreignHabit] = Array.from({ length: 2 }, () => randomUUID());
+    await actAs(other);
+    await db.query("insert into public.habits (id, title) values ($1, 'Hábito de outra conta')", [foreignHabit]);
+    await actAs(owner);
+    await db.query("insert into public.habits (id, title) values ($1, 'Beber água')", [hydration]);
+    await db.query("select public.ritmo_set_habit_done($1, $2, true, false)", [habit, yesterday]);
+    const save = (version, data, operation = randomUUID()) => db.query(
+      "select public.ritmo_save_training_assessment('recovery', $1, 'codex', $2, $3) as result", [operation, version, data]);
+    const recover = async () => (await db.query("select public.ritmo_training_context($1::date, $1::date) as result", [yesterday])).rows[0].result.recovery[0];
+    const data = { day: yesterday, sleep_hours: 7, sleep_habit_id: habit, hydration_habit_id: hydration };
+    const result = await recover();
+    const version = result?.version ?? 0;
+    await assert.rejects(save(version, { ...data, sleep_habit_id: foreignHabit }), { code: "23503" });
+    const operation = randomUUID();
+    assert.deepEqual((await save(version, data, operation)).rows, (await save(version, data, operation)).rows);
+    await save(version + 1, { day: yesterday, sleep_hours: 8 });
+    assert.deepEqual((await recover()).habit_context, {
+      sleep: { id: habit, title: "Dormir 8 horas", done: true },
+      hydration: { id: hydration, title: "Beber água", done: null },
+    });
+    assert.equal((await recover()).sleep_hours, 8);
+    await db.query("select public.ritmo_set_habit_done($1, $2, false, false)", [habit, yesterday]);
+    assert.equal((await recover()).habit_context.sleep.done, false);
+    await save(version + 2, { day: yesterday, sleep_hours: 8, hydration_habit_id: null });
+    assert.equal((await recover()).habit_context.hydration, undefined);
+    await actAs(other);
+    assert.equal(await recover(), undefined);
     await actAs(owner);
   });
 });

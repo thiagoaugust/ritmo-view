@@ -25,6 +25,7 @@ const modalityField: Field = { name: "modality", label: "Modalidade", choices: O
 const dateField = { type: "date", min: firstDate, max: lastDate, required: true } as const;
 const nameField: Field = { name: "name", label: "Nome", max: 160, required: true };
 const priorityField: Field = { name: "priority", label: "Prioridade", choices: [[1, "P1"], [2, "P2"], [3, "P3"], [4, "P4"]], required: true };
+type ProjectOption = [id: string, title: string];
 
 function describe(section: Section, row: FieldValues, items: Items) {
   const goal = items.goals.find(({ id }) => id === row.goal_id);
@@ -44,16 +45,38 @@ function describe(section: Section, row: FieldValues, items: Items) {
   }
 }
 
-export function TrainingPlanning({ plan, today, refresh }: { plan: TrainingPlan; today: string; refresh: () => void }) {
+export function TrainingPlanning({ plan, today, refresh, active, revision }: {
+  plan: TrainingPlan; today: string; refresh: () => void; active: boolean; revision: number;
+}) {
   const writer = useTrainingWrite("ritmo_save_training_plan");
   const [draft, setDraft] = useState<{ version: number; items: Items } | null>(null);
   const [confirmation, setConfirmation] = useState<{ version: number; message: string } | null>(null);
   const [editor, setEditor] = useState<{ section: Section; index: number; trigger: HTMLButtonElement } | null>(null);
   const [undo, setUndo] = useState<{ version: number; id: string; trigger: HTMLButtonElement } | null>(null);
+  const [projects, setProjects] = useState<ProjectOption[] | null>();
   const saveButton = useRef<HTMLButtonElement>(null);
   const items: Items = draft?.items ?? { availability: plan.availability, goals: plan.goals, races: plan.races, cycles: plan.cycles, links: plan.links };
   const stale = Boolean(draft && draft.version !== plan.version);
   const syncing = Boolean(confirmation && confirmation.version > plan.version);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    async function load() {
+      const options: ProjectOption[] = [];
+      const pageSize = 100;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase!.from("projects").select("id,title").order("title").order("id")
+          .range(offset, offset + pageSize - 1).abortSignal(controller.signal);
+        if (controller.signal.aborted) return;
+        if (error) { setProjects(null); return; }
+        options.push(...data.map(({ id, title }): ProjectOption => [id, title]));
+        if (data.length < pageSize) { setProjects(options); return; }
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [active, revision]);
 
   function stage(section: Section, index: number, row?: FieldValues) {
     const next = [...items[section]];
@@ -90,12 +113,16 @@ export function TrainingPlanning({ plan, today, refresh }: { plan: TrainingPlan;
     {confirmation && <p className="notice" role="status">{confirmation.message}</p>}
     {stale && !writer.uncertain && <p className="error" role="alert">O planejamento mudou. Descarte o rascunho para ver a versão atual.</p>}
     {draft && <p className="date-caption" role="status">Alterações aguardando gravação.</p>}
+    {projects === null && <div className="load-error" role="alert">Não foi possível consultar os projetos.{" "}
+      <button className="text-button" onClick={refresh}>Tentar novamente</button>
+    </div>}
     {sections.map((section) => <section className="section" key={section}>
       <h3>{titles[section]}</h3>
       {items[section].length > 0 && <ul className="tasks">{items[section].map((row, index) => {
         const [name, details] = describe(section, row, items);
+        const project = section === "goals" && projects?.find(([id]) => id === row.project_id)?.[1];
         return <li className="task" key={String(row.id ?? row.session_id ?? row.on_date ?? row.weekday) + `-${index}`}>
-          <div className="task-main">{name}<div className="task-details">{details}</div></div>
+          <div className="task-main">{name}<div className="task-details">{details}{project && ` · Projeto ${project}`}</div></div>
           {section !== "links" && <button className="text-button" aria-label={`Editar ${name}`} disabled={writer.saving || writer.uncertain || stale || syncing}
             onClick={(event) => setEditor({ section, index, trigger: event.currentTarget })}>Editar</button>}
           <button className="text-button" aria-label={`Remover ${name}`} disabled={writer.saving || writer.uncertain || stale || syncing}
@@ -118,7 +145,7 @@ export function TrainingPlanning({ plan, today, refresh }: { plan: TrainingPlan;
         Desfazer última gravação
       </button>}
     </div>
-    {editor && <PlanningEntry section={editor.section} row={items[editor.section][editor.index]} items={items} today={today}
+    {editor && <PlanningEntry section={editor.section} row={items[editor.section][editor.index]} items={items} today={today} projects={projects}
       close={() => { setEditor(null); requestAnimationFrame(() => (editor.trigger.isConnected ? editor.trigger : saveButton.current)?.focus()); }}
       stage={(row) => stage(editor.section, editor.index, row)} />}
     {undo && <Modal title="Desfazer gravação do planejamento?" busy={writer.saving} close={() => {
@@ -131,8 +158,9 @@ export function TrainingPlanning({ plan, today, refresh }: { plan: TrainingPlan;
   </section>;
 }
 
-function PlanningEntry({ section, row, items, today, close, stage }: {
-  section: Section; row?: FieldValues; items: Items; today: string; close: () => void; stage: (row: FieldValues) => void;
+function PlanningEntry({ section, row, items, today, projects, close, stage }: {
+  section: Section; row?: FieldValues; items: Items; today: string; projects?: ProjectOption[] | null;
+  close: () => void; stage: (row: FieldValues) => void;
 }) {
   const [kind, setKind] = useState(row?.on_date ? "date" : "week");
   const [sessionDate, setSessionDate] = useState(today);
@@ -159,7 +187,8 @@ function PlanningEntry({ section, row, items, today, close, stage }: {
     { name: "max_minutes", label: "Duração máxima no dia (min)", type: "number", min: 1, max: 1440 },
     { ...modalityField, label: "Modalidade preferida" }, { name: "allow_two", label: "Permitir duas sessões", type: "checkbox" },
     { name: "prefer_rest", label: "Preferir descanso", type: "checkbox" }, { name: "unavailable", label: "Dia indisponível", type: "checkbox" }],
-    goals: [nameField, { ...modalityField, required: true }, priorityField],
+    goals: [nameField, { ...modalityField, required: true }, priorityField,
+      ...(projects ? [{ name: "project_id", label: "Projeto (opcional)", choices: projects }] : [])],
     races: [nameField, { name: "race_on", label: "Data da prova", ...dateField },
       { name: "distance_m", label: "Distância (m)", type: "number", min: 1, max: 1000000, required: true },
       { name: "ascent_m", label: "Ganho de elevação (m)", type: "number", min: 0, max: 100000 },

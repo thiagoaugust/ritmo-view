@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { asDate, firstDate, shiftDate } from "../../agenda.mjs";
+import type { HabitSnapshot } from "../habits";
 import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { TrainingField, readTrainingFields, useTrainingWrite, type Field, type FieldValues } from "./training-fields";
@@ -18,9 +19,12 @@ const pageSize = 20;
 
 type InterviewSummary = { id: string; version: number; kind: string; day: string; interviewed_at: string };
 type RecoverySummary = { day: string; version: number };
+const habitFields = [
+  ["sleep_habit_id", "Hábito de sono"], ["hydration_habit_id", "Hábito de hidratação"],
+] as const;
 type Recovery = RecoverySummary & Record<typeof recoveryFields[number]["name"], FieldValues[string]> & {
   muscle_fatigue: FieldValues[] | null; muscle_soreness: FieldValues[] | null; localized_pain: FieldValues[] | null;
-};
+} & Record<typeof habitFields[number][0], string | null>;
 type Interview = InterviewSummary & {
   answers: FieldValues[]; structured_data: object | null; notes: string | null; summary: string | null; interpretation: string | null;
 };
@@ -173,7 +177,7 @@ const regionalRecovery = [
 
 function RecoveryEditor({ day, today, setBusy, saved }: EditorProps & { day: string }) {
   const [selectedDay, setSelectedDay] = useState(day);
-  const [loaded, setLoaded] = useState<{ day: string; data: Recovery | null; error: boolean }>();
+  const [loaded, setLoaded] = useState<{ day: string; data: Recovery | null; error: boolean; habits: HabitSnapshot | null }>();
   const writer = useTrainingWrite("ritmo_save_training_assessment", setBusy);
   const current = loaded?.day === selectedDay ? loaded : undefined;
 
@@ -181,11 +185,15 @@ function RecoveryEditor({ day, today, setBusy, saved }: EditorProps & { day: str
     if (!selectedDay) return;
     const controller = new AbortController();
     void (async () => {
-      const { data, error } = await supabase!.from("training_recovery_current").select(
-        "day,version,sleep_hours,sleep_quality,readiness,physical_fatigue,stress,motivation,resting_hr,hrv_ms,symptoms,notes,muscle_fatigue,muscle_soreness,localized_pain",
-      ).eq("day", selectedDay)
-        .abortSignal(controller.signal).maybeSingle().overrideTypes<Recovery, { merge: false }>();
-      if (!controller.signal.aborted) setLoaded({ day: selectedDay, data, error: Boolean(error) });
+      const [record, habits] = await Promise.all([
+        supabase!.from("training_recovery_current").select(
+          "day,version,sleep_hours,sleep_quality,readiness,physical_fatigue,stress,motivation,resting_hr,hrv_ms,symptoms,notes,muscle_fatigue,muscle_soreness,localized_pain,sleep_habit_id,hydration_habit_id",
+        ).eq("day", selectedDay).abortSignal(controller.signal).maybeSingle().overrideTypes<Recovery, { merge: false }>(),
+        supabase!.rpc("ritmo_habit_snapshot", { reference_day: selectedDay, selected_day: selectedDay, include_history: false })
+          .abortSignal(controller.signal),
+      ]);
+      if (!controller.signal.aborted) setLoaded({ day: selectedDay, data: record.data, error: Boolean(record.error),
+        habits: habits.data as HabitSnapshot | null });
     })();
     return () => controller.abort();
   }, [selectedDay]);
@@ -197,7 +205,7 @@ function RecoveryEditor({ day, today, setBusy, saved }: EditorProps & { day: str
     const data = { day: selectedDay, ...readTrainingFields(form, recoveryFields), ...Object.fromEntries(regionalRecovery.map(([name]) => {
       const rows = readRows(form, name, regionFields);
       return [name, rows.length ? rows : null];
-    })) };
+    })), ...Object.fromEntries(habitFields.filter(([name]) => form.has(name)).map(([name]) => [name, form.get(name) || null])) };
     if (await writer.write({ kind: "recovery", expected_version: current.data?.version ?? 0, data })) saved("Recuperação salva.");
   }
 
@@ -207,6 +215,8 @@ function RecoveryEditor({ day, today, setBusy, saved }: EditorProps & { day: str
     {selectedDay && !current && <p role="status">Carregando recuperação…</p>}
     {current?.error && <p role="alert" className="error">Não foi possível consultar a recuperação. Reabra o registro para tentar de novo.</p>}
     {current && !current.error && <fieldset key={selectedDay} disabled={writer.saving} className="training-fieldset">
+      {current.habits ? <RecoveryHabits day={selectedDay} snapshot={current.habits} recovery={current.data} /> :
+        <p role="alert" className="error">Não foi possível consultar as marcações de hábitos deste dia.</p>}
       {recoveryFields.map((field) => <TrainingField key={field.name} field={field} value={current.data?.[field.name]} />)}
       {regionalRecovery.map(([name, label]) => <AssessmentRows key={name} name={name} label={label} itemLabel="Região"
         fields={regionFields} initial={current.data?.[name]} />)}
@@ -214,6 +224,29 @@ function RecoveryEditor({ day, today, setBusy, saved }: EditorProps & { day: str
       <button className="primary">{writer.saving ? "Salvando…" : "Salvar recuperação"}</button>
     </fieldset>}
   </form>;
+}
+
+function RecoveryHabits({ day, snapshot, recovery }: { day: string; snapshot: HabitSnapshot; recovery: Recovery | null }) {
+  const [selected, setSelected] = useState({ sleep_habit_id: recovery?.sleep_habit_id ?? "",
+    hydration_habit_id: recovery?.hydration_habit_id ?? "" });
+  if (!snapshot.habits.length) return <p className="empty">Nenhum hábito cadastrado.</p>;
+
+  return <fieldset className="training-fieldset">
+    <legend>Hábitos do dia</legend>
+    {habitFields.map(([name, label]) => {
+      const habit = snapshot.habits.find(({ id }) => id === selected[name]);
+      const marked = snapshot.done.some(({ habit_id }) => habit_id === habit?.id);
+      return <div key={name}>
+        <label>{label}<select name={name} value={selected[name]}
+          onChange={(event) => setSelected({ ...selected, [name]: event.target.value })}>
+          <option value="">Sem vínculo</option>
+          {snapshot.habits.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+        </select></label>
+        {habit && <p className="date-caption" role="status">{day < habit.started_on ? "Hábito ainda não iniciado neste dia." :
+          marked ? "Marcado neste dia." : "Sem marcação neste dia."}</p>}
+      </div>;
+    })}
+  </fieldset>;
 }
 
 function InterviewEditor({ id, ...props }: EditorProps & { id: string | null }) {

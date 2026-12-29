@@ -34,6 +34,16 @@ function seconds(time: string) {
   return hours * 3600 + minutes * 60 + seconds;
 }
 
+export function taskCoincides(time: string | null, sessions: CalendarSession[]) {
+  if (time === null) return false;
+  const point = seconds(time);
+  return sessions.some(({ scheduled_time, planned_duration_minutes, status }) => {
+    if (!scheduled_time || status === "canceled" || status === "not_done") return false;
+    const start = seconds(scheduled_time);
+    return point === start || (point > start && point < start + (planned_duration_minutes ?? 0) * 60);
+  });
+}
+
 export function calendarConflicts(sessions: CalendarSession[], rule?: Availability) {
   const scheduled = sessions.filter(({ status }) => status !== "canceled" && status !== "not_done");
   const knownTimes = scheduled.flatMap((session) => session.scheduled_time ? [{

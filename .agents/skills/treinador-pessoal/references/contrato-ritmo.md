@@ -48,6 +48,8 @@ Exemplo fictício de decisão após salvar a versão 1 de uma entrevista.
 - Para execução autorizada, use `ritmo_training` com `record_execution`. Ao registrar `strength_sets` ou blocos realizados, preserve os registros que devem continuar na execução. Use `ritmo_save_training_profile` e `ritmo_save_training_plan` para gravações autorizadas de perfil e planejamento conforme os respectivos contratos.
 - Em erro de confirmação, consulte o estado e preserve os argumentos e UUIDs para reenvio idempotente. Em HTTP 409 por versão divergente ou dependência, releia os registros, reavalie a proposta e gere novos UUIDs somente para uma decisão revisada. Se uma entrevista foi gravada e a decisão falhou, continue a partir da entrevista confirmada. Uma decisão com ajustes é atômica.
 
-## Operações de sessões posteriores
+## Integrações com agenda, projetos e hábitos
 
-Hoje, Consultar data, vínculos com projetos e contexto de hábitos entram em 5B. Mantenha Treinos como fonte dos UUIDs e resultados esportivos.
+- O link da agenda `/treinos?session=00000000-0000-4000-8000-000000000012` abre o treino original. Confirme esse UUID em `training_sessions.id` e `training_executions.session_id`.
+- Em `ritmo_save_training_plan`, envie as cinco coleções do planejamento. Um item fictício de `data.goals` pode incluir `"project_id":"00000000-0000-4000-8000-000000000013"`. Verifique `goals` na consulta de contexto. `null` desvincula e omitir preserva o vínculo vigente.
+- Para vincular hábitos na recuperação, use por exemplo `"data":{"day":"2026-12-28","sleep_hours":7.5,"sleep_habit_id":"00000000-0000-4000-8000-000000000014"}` em `ritmo_save_training_assessment`. Releia `recovery[].habit_context.sleep` na consulta por intervalo. `done` é a marcação existente no dia, e `null` indica que o hábito ainda não tinha começado. Use `hydration_habit_id` para hidratação e confirme quais hábitos da conta devem ser associados.

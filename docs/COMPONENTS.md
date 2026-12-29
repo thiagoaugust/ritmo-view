@@ -8,6 +8,7 @@
 | Mesmo arquivo | `PeriodSummary`, `CompletionReport` e `PeriodTotals` compõem resumos. `CategoryReport` e `ProjectGrid` exibem listas agrupadas. `Milestones`, `MilestoneSection`, `MilestoneEditor` e `MilestoneSentiment` compõem os registros anuais |
 | [app/(workspace)/habits.tsx](<../app/(workspace)/habits.tsx>) | `Habits` serve Hoje e o painel. `HabitDashboard` exibe histórico e comparação |
 | [app/(workspace)/treinos/training.tsx](<../app/(workspace)/treinos/training.tsx>) | `Training` apresenta Visão geral e Calendário semanal ou mensal. `TrainingDetail` usa `Modal` para consultar a prescrição e registrar a execução |
+| [training-schedule.tsx](<../app/(workspace)/treinos/training-schedule.tsx>) | Consulta paginada e lista de sessões compartilhadas por Hoje, Consultar data, Visão geral e Calendário, com ações para abrir o treino original |
 | [TrainingProfile](<../app/(workspace)/treinos/training-profile.tsx>) e [TrainingPlanning](<../app/(workspace)/treinos/training-planning.tsx>) | Consulta de versões, edição de perfil e rascunho de planejamento com gravação e reversão |
 | [training-calendar.ts](<../app/(workspace)/treinos/training-calendar.ts>) | Seleciona a regra aplicável ao dia e calcula os conflitos do calendário esportivo |
 | [training-running.tsx](<../app/(workspace)/treinos/training-running.tsx>) | Formulário de prescrição e campos e detalhes de execução por corrida, bloco e repetição |

@@ -11,6 +11,7 @@ import { Habits } from "./habits";
 import { Modal } from "./modal";
 import { ProjectProgress } from "./project-progress";
 import { supabase } from "./supabase";
+import { AgendaTrainings } from "./treinos/training-schedule";
 
 type Task = {
   id: string;
@@ -1217,6 +1218,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           </div>
           {late.length > 0 && section("Atrasadas", late, undefined, "late")}
           {todayTasks.length > 0 && section("Tarefas de hoje", todayTasks)}
+          <AgendaTrainings key={today} day={today} />
           <Habits client={supabase!} calendar={data} onOpenDashboard={() => navigate("habits")} />
           {inbox.length > 0 && section("Entrada", inbox)}
           {section("Amanhã", tomorrowTasks, "Nenhuma tarefa agendada para amanhã.")}
@@ -1398,7 +1400,10 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       </Modal>}
       {panel === "date" && !editor && <Modal title="Consultar data" close={closeModal}>
         <label>Data<input type="date" min={today} value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label>
-        {selectedDate >= today && section("Tarefas agendadas", ordered.filter((task) => task.scheduled_on === selectedDate), "Nenhuma tarefa para esta data.")}
+        {selectedDate >= today && <>
+          {section("Tarefas agendadas", ordered.filter((task) => task.scheduled_on === selectedDate), "Nenhuma tarefa para esta data.")}
+          <AgendaTrainings key={selectedDate} day={selectedDate} navigating={closeModal} />
+        </>}
       </Modal>}
     </div>
   );

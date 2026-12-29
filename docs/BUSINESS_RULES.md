@@ -28,6 +28,8 @@
 - A gravação de planejamento valida o lote inteiro antes de produzir uma versão visível. A reversão da última gravação cria uma versão que recupera o conjunto anterior se os vínculos daquele conjunto ainda forem válidos.
 - Cada conta tem uma recuperação vigente por dia em São Paulo, inclusive nos dias sem treino. Editar cria uma versão completa. Nas escalas de 0 a 10, zero é um valor informado e campo vazio é ausência de informação. Use horas para sono, bpm para FC de repouso e milissegundos para HRV.
 - Uma entrevista conserva seu UUID e a ordem das respostas. Cada decisão aponta para a versão avaliada e guarda uma justificativa. Ajustes e decisão são gravados juntos. A reversão de cada ajuste segue a versão e a elegibilidade do evento original.
+- No calendário esportivo, uma tarefa aberta com horário representa um ponto no próprio dia. Há coincidência quando esse ponto é igual ao início de um treino ou está antes do seu fim previsto, após o início. Tarefas sem horário e treinos cancelados ou não realizados ficam fora desse aviso.
+- A exclusão de projeto remove seu vínculo dos objetivos esportivos em todas as versões e preserva a agenda e o histórico dos treinos. As marcações de sono e hidratação vêm dos hábitos do dia. Gravar recuperação guarda as medidas esportivas e os vínculos escolhidos naquele dia.
 
 ### Evolução semanal
 

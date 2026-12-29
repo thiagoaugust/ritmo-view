@@ -120,6 +120,8 @@ Exemplo de `data` para uma execução parcial.
 
 As gravações retornam `version` e `operation_id`. Use UUID novo por alteração, `origin: "interface"` ou `"codex"`, e a versão atual consultada. O mesmo UUID com os mesmos argumentos retorna o resultado original. `PT409` indica conflito de versão ou de vínculo. Confira a versão do servidor antes de reenviar uma alteração diferente. Datas usam `YYYY-MM-DD` e horários usam `HH:MM` ou `HH:MM:SS`.
 
+Cada item de `goals` pode receber `project_id` de um projeto da própria conta. Omitir o campo em um objetivo já vinculado preserva a associação. Enviar `null` limpa o vínculo. A exclusão do projeto limpa a associação em todas as versões de planejamento.
+
 No perfil, use `weight_kg`, `height_cm`, `usual_weekly_km`, `easy_pace_seconds`, `threshold_pace_seconds`, `max_hr`, `resting_hr`, `threshold_hr` e `vo2_max` nas unidades indicadas pelos nomes e pela tela. As listas `records`, `reference_loads` e `zones` usam itens `{distance_m, time_seconds}`, `{exercise, kg, reps}` e `{name, unit, min, max}`, respectivamente. `unit` aceita `bpm` e `seconds_per_km`. A [migração](../supabase/migrations/20261228000002_ritmo_training_planning.sql) lista os demais campos opcionais.
 
 ### Recuperação, entrevistas e decisões
@@ -133,6 +135,8 @@ No perfil, use `weight_kg`, `height_cm`, `usual_weekly_km`, `easy_pace_seconds`,
 | `decision` | Passe `interview_id`, a versão avaliada em `expected_version` e `data.justification`. `changes` vazio mantém o plano. Cada ajuste em `changes` usa os argumentos de `ritmo_training`, com origem e motivo herdados da decisão. A RPC aceita até 20 ações `create`, `edit`, `reschedule`, `cancel` ou `undo` e grava a decisão e os eventos em conjunto. |
 
 Os tipos de entrevista são `initial`, `pre_training`, `post_running`, `post_strength`, `post_running_strength`, `daily_recovery`, `weekly_review`, `monthly_assessment`, `goals_review` e `return_after_break`. Recuperação e entrevista usam datas até o dia atual em São Paulo. As escalas e intensidades da recuperação vão de 0 a 10. Valores vazios ficam ausentes.
+
+Em `recovery`, `data.sleep_habit_id` e `data.hydration_habit_id` aceitam UUIDs de hábitos da conta. Omissão preserva o vínculo do dia e `null` limpa a associação. A consulta por intervalo inclui `recovery[].habit_context`, com entradas `sleep` e `hydration` quando vinculadas. Cada entrada traz `id`, `title` e `done`. `done` é `true` quando há marcação para o dia, `false` quando o hábito já começou e não foi marcado, e `null` quando o hábito ainda não tinha começado.
 
 A gravação retorna `operation_id`, `version` e o identificador do registro (`day` ou `interview_id`). Uma decisão também retorna `decision_id` e `operations` com os UUIDs e versões das mudanças. Para desfazer uma mudança elegível, consulte `training_decision_changes` e envie o `operation_id` do ajuste como `undo_operation_id` e a versão vigente em `expected_version` para a ação `undo`. Uma nova decisão pode incluir essa operação com a justificativa da reversão.
 

@@ -1,42 +1,29 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { agendaRange, asDate, firstDate, lastDate, reportDays, shiftDate } from "../../agenda.mjs";
 import { Modal } from "../modal";
 import { supabase } from "../supabase";
-import { availabilityFor, calendarConflicts, modalities, type CalendarSession, type Modality } from "./training-calendar";
+import { availabilityFor, calendarConflicts, modalities, taskCoincides, type Modality } from "./training-calendar";
 import { TrainingAssessments } from "./training-assessments";
 import { TrainingEvolution } from "./training-evolution";
 import { useTrainingWrite } from "./training-fields";
 import { TrainingLibrary } from "./training-library";
 import { TrainingPlanning, type TrainingPlan } from "./training-planning";
 import { TrainingProfile } from "./training-profile";
+import { dateAndTime, readTrainingSchedule, statuses, summaryColumns, TrainingList, trainingSchedule, useScheduleRefresh,
+  type Summary } from "./training-schedule";
 import { readRunningResults, RunningForm, RunningPrescriptionDetail, RunningResultFields, RunningResultsDetail,
   type RunningPrescription, type RunningResults } from "./training-running";
 import { readStrengthSets, strengthPrescriptionColumns, StrengthForm, StrengthPrescriptionDetail, StrengthSetDetail,
   StrengthSetFields, type StrengthPrescription, type StrengthSet } from "./training-strength";
 
-const statuses = {
-  planned: "Planejado",
-  in_progress: "Em andamento",
-  completed: "Concluído",
-  partially_completed: "Parcialmente concluído",
-  not_done: "Não realizado",
-  canceled: "Cancelado",
-};
 const creationLabels = {
   running: "Nova corrida",
   strength: "Nova musculação",
   running_strength: "Novo fortalecimento",
 } satisfies Record<Modality, string>;
-type Summary = CalendarSession & {
-  id: string;
-  name: string;
-  modality: Modality;
-  status: keyof typeof statuses;
-  scheduled_on: string;
-};
-
 type Session = Summary & RunningPrescription & {
   planned_pse: number | null;
   objective: string | null;
@@ -67,38 +54,31 @@ type Detail = {
   strength: StrengthPrescription | null; sets: StrengthSet[];
 };
 
-const summaryColumns = "id,name,modality,status,scheduled_on,scheduled_time,planned_duration_minutes";
+type CalendarTask = { id: string; title: string; scheduled_on: string; scheduled_time: string | null };
 const saoPauloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", dateStyle: "short" });
 const saoPauloTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", timeStyle: "medium" });
 const fullDate = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "full" });
 const shortDate = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" });
 const numberFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 20 });
 
-function dateAndTime(date: string, time: string | null) {
-  return `${shortDate.format(asDate(date))}${time ? " · " + time.slice(0, 5) : ""}`;
-}
-
-function TrainingList({ sessions, open, plan }: { sessions: Summary[]; open: (id: string, trigger: HTMLButtonElement) => void; plan?: TrainingPlan }) {
-  return <ul className="tasks">{sessions.map((session) => {
-    const link = plan?.links.find(({ session_id }) => session_id === session.id);
-    const cycle = link && plan?.cycles.find(({ id }) => id === link.cycle_id);
-    return <li key={session.id} className="task">
-      <div className="task-main">
-        {session.name}
-        <div className="task-details">
-          <span>{dateAndTime(session.scheduled_on, session.scheduled_time)}</span>
-          <span>{modalities[session.modality]}</span>
-          <span>{statuses[session.status]}</span>
-          {cycle && <span>{cycle.name}</span>}
-        </div>
-      </div>
-      <button className="text-button" aria-label={`Ver detalhes de ${session.name}`}
-        onClick={(event) => open(session.id, event.currentTarget)}>Detalhes</button>
-    </li>;
-  })}</ul>;
+async function readCalendarTasks(start: string, end: string, signal: AbortSignal) {
+  const tasks: CalendarTask[] = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase!.from("tasks")
+      .select("id,title,scheduled_on,scheduled_time,projects!tasks_user_id_project_id_fkey(archived_at)")
+      .eq("status", "open").gte("scheduled_on", start).lte("scheduled_on", end)
+      .order("scheduled_on").order("scheduled_time", { nullsFirst: false }).order("id")
+      .range(offset, offset + pageSize - 1).abortSignal(signal)
+      .overrideTypes<(CalendarTask & { projects: { archived_at: string | null } | null })[], { merge: false }>();
+    if (error) throw error;
+    tasks.push(...data.filter((task) => !task.projects?.archived_at));
+    if (data.length < pageSize) return tasks;
+  }
 }
 
 export function Training() {
+  const linkedSession = useSearchParams().get("session");
   const [area, setArea] = useState<"overview" | "calendar" | "profile" | "planning" | "library" | "assessments" | "evolution">("overview");
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -107,12 +87,14 @@ export function Training() {
   const [revision, setRevision] = useState(0);
   const [schedule, setSchedule] = useState<{ key: string; sessions: Summary[]; next: Summary | null }>();
   const [failed, setFailed] = useState<string | null>(null);
+  const [calendarTasks, setCalendarTasks] = useState<{ start: string; end: string; tasks: CalendarTask[] | null }>();
   const [plan, setPlan] = useState<TrainingPlan>();
   const [planFailed, setPlanFailed] = useState(false);
   const [creating, setCreating] = useState<{ modality: Modality; trigger: HTMLButtonElement } | null>(null);
   const [creationBusy, setCreationBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const refreshButton = useRef<HTMLButtonElement>(null);
+  const detailFocus = useRef<HTMLButtonElement | null>(null);
   const today = saoPauloDate.format(new Date());
   const calendar = area === "calendar";
   const scheduleVisible = calendar || area === "overview";
@@ -124,22 +106,29 @@ export function Training() {
   const queryModality = calendar ? "" : modality;
   const key = `${calendar}-${start}-${end}-${queryModality}`;
   const current = schedule?.key === key ? schedule : undefined;
+  const currentTasks = calendarTasks?.start === start && calendarTasks.end === end ? calendarTasks.tasks : undefined;
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   const open = (id: string, trigger: HTMLButtonElement) => setSelected({ id, trigger });
+  const detailId = selected?.id ?? linkedSession;
+  useScheduleRefresh(refresh);
 
   useEffect(() => {
-    function onVisible() {
-      if (document.visibilityState === "visible") refresh();
-    }
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(onVisible, 60_000);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [refresh]);
+    if (detailId || !detailFocus.current) return;
+    const target = detailFocus.current.isConnected ? detailFocus.current : refreshButton.current;
+    detailFocus.current = null;
+    target?.focus();
+  }, [detailId]);
+
+  useEffect(() => {
+    if (!calendar) return;
+    const controller = new AbortController();
+    void readCalendarTasks(start, end, controller.signal).then((tasks) => {
+      if (!controller.signal.aborted) setCalendarTasks({ start, end, tasks });
+    }, () => {
+      if (!controller.signal.aborted) setCalendarTasks({ start, end, tasks: null });
+    });
+    return () => controller.abort();
+  }, [calendar, start, end, revision]);
 
   useEffect(() => {
     if (!planVisible) return;
@@ -156,31 +145,14 @@ export function Training() {
   useEffect(() => {
     if (!scheduleVisible) return;
     const controller = new AbortController();
-    const query = () => {
-      const result = supabase!.from("training_sessions").select(summaryColumns)
-        .order("scheduled_on").order("scheduled_time", { nullsFirst: false }).order("id");
-      return queryModality ? result.eq("modality", queryModality) : result;
-    };
-
-    async function list() {
-      const sessions: Summary[] = [];
-      const pageSize = 100;
-      for (let offset = 0; ; offset += pageSize) {
-        const { data, error } = await query().gte("scheduled_on", start).lte("scheduled_on", end)
-          .range(offset, offset + pageSize - 1).abortSignal(controller.signal).overrideTypes<Summary[], { merge: false }>();
-        if (error) throw error;
-        sessions.push(...data);
-        if (data.length < pageSize) return sessions;
-      }
-    }
 
     async function load() {
-      const nextQuery = calendar ? null : query().gte("scheduled_on", today)
+      const nextQuery = calendar ? null : trainingSchedule(queryModality).gte("scheduled_on", today)
         .in("status", ["planned", "in_progress"])
         .or(`scheduled_on.gt.${today},scheduled_time.is.null,scheduled_time.gte.${saoPauloTime.format(new Date())}`)
         .limit(1).abortSignal(controller.signal).maybeSingle().overrideTypes<Summary, { merge: false }>();
       try {
-        const [sessions, upcoming] = await Promise.all([list(), nextQuery]);
+        const [sessions, upcoming] = await Promise.all([readTrainingSchedule(start, end, controller.signal, queryModality), nextQuery]);
         if (controller.signal.aborted) return;
         if (upcoming?.error) throw upcoming.error;
         setSchedule({ key, sessions, next: upcoming?.data ?? null });
@@ -195,7 +167,11 @@ export function Training() {
   }, [calendar, end, key, queryModality, revision, scheduleVisible, start, today]);
 
   const periodLabel = period === "week" ? "Semana" : "Mês";
-  const visibleSessions = current?.sessions.filter((session) => !modality || session.modality === modality) ?? [];
+  function cycleName(id: string) {
+    const link = plan?.links.find(({ session_id }) => session_id === id);
+    const name = link && plan?.cycles.find((cycle) => cycle.id === link.cycle_id)?.name;
+    return name ? String(name) : undefined;
+  }
   function closeCreation() {
     setCreating(null);
     requestAnimationFrame(() => creating?.trigger.focus());
@@ -249,7 +225,8 @@ export function Training() {
       <button className="text-button" onClick={refresh}>Tentar novamente</button>
     </div>}
     {planVisible && !plan && !planFailed && <p className="date-caption" role="status">Carregando planejamento…</p>}
-    {plan && <div hidden={area !== "planning"}><TrainingPlanning plan={plan} today={today} refresh={refresh} /></div>}
+    {plan && <div hidden={area !== "planning"}><TrainingPlanning plan={plan} today={today} refresh={refresh}
+      active={area === "planning"} revision={revision} /></div>}
     {scheduleVisible && failed === key && <div className="load-error" role="alert">Não foi possível atualizar os treinos.{" "}
       <button className="text-button" onClick={refresh}>Tentar novamente</button>
     </div>}
@@ -269,9 +246,14 @@ export function Training() {
           onClick={() => setAnchor(shiftDate(range.end, 1))}>{period === "week" ? "Próxima semana" : "Próximo mês"} →</button>
       </div>
       <p className="date-caption" role="status">{shortDate.format(asDate(range.start))} a {shortDate.format(asDate(range.end))}</p>
-      {current && reportDays(range.start, range.end).reverse().map((day) => {
-        const allSessions = current.sessions.filter((session) => session.scheduled_on === day);
-        const sessions = visibleSessions.filter((session) => session.scheduled_on === day);
+      {currentTasks === undefined && <p role="status">Carregando tarefas…</p>}
+      {currentTasks === null && <div className="load-error" role="alert">Não foi possível consultar as tarefas agendadas.{" "}
+        <button className="text-button" onClick={refresh}>Tentar novamente</button>
+      </div>}
+      {(current || currentTasks) && reportDays(range.start, range.end).reverse().map((day) => {
+        const allSessions = current?.sessions.filter((session) => session.scheduled_on === day) ?? [];
+        const sessions = allSessions.filter((session) => !modality || session.modality === modality);
+        const tasks = currentTasks?.filter((task) => task.scheduled_on === day) ?? [];
         const rule = availabilityFor(day, plan?.availability ?? []);
         const conflicts = calendarConflicts(allSessions, rule);
         const races = plan?.races.filter((race) => race.race_on === day) ?? [];
@@ -283,7 +265,13 @@ export function Training() {
               rule.prefer_rest && "Preferência por descanso", rule.modality && modalities[rule.modality]].filter(Boolean).join(" · ")}</p>}
           {races.map((race) => <p key={String(race.id)} className="date-caption">Prova · {race.name} · P{race.priority}</p>)}
           {conflicts.map((conflict) => <p className="error" key={conflict}>{conflict}</p>)}
-          {sessions.length ? <TrainingList sessions={sessions} open={open} plan={plan} /> : <p className="empty">Sem treinos.</p>}
+          {current && (sessions.length ? <TrainingList sessions={sessions} open={open} cycleName={cycleName} /> : <p className="empty">Sem treinos.</p>)}
+          {tasks.length > 0 && <ul className="tasks" aria-label="Tarefas agendadas">{tasks.map((task) => <li className="task" key={task.id}>
+            <div className="task-main">{task.title}<div className="task-details">
+              <span>Tarefa · {task.scheduled_time?.slice(0, 5) ?? "Sem horário"}</span>
+              {taskCoincides(task.scheduled_time, allSessions) && <span className="error">Coincide com treino</span>}
+            </div></div>
+          </li>)}</ul>}
         </section>;
       })}
     </section> : area === "overview" && current && <>
@@ -303,10 +291,11 @@ export function Training() {
         <StrengthForm modality={creating.modality} today={today} revision={revision} refresh={refresh}
           setBusy={setCreationBusy} cancel={closeCreation} saved={savedCreation} />}
     </Modal>}
-    {selected && <TrainingDetail key={selected.id} id={selected.id} today={today} revision={revision}
+    {detailId && <TrainingDetail key={detailId} id={detailId} today={today} revision={revision}
       refresh={refresh} close={() => {
+        detailFocus.current = selected?.trigger ?? refreshButton.current;
         setSelected(null);
-        requestAnimationFrame(() => (selected.trigger.isConnected ? selected.trigger : refreshButton.current)?.focus());
+        if (linkedSession) window.history.replaceState(null, "", "/treinos");
       }} />}
   </>;
 }

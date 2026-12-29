@@ -8,4 +8,6 @@
 
 **Dependências e impactos.** Usa `snapshot.today`, helpers de [agenda](../../app/agenda.mjs) e [Modal](<../../app/(workspace)/modal.tsx>). Mudanças de fuso, critérios de média ou escopo de histórico atingem Hoje e o painel. Os registros têm tabelas próprias e não pontuam tarefas.
 
+Em [Avaliações de Treinos](treinos.md#avaliações-e-recuperação), selecione hábitos existentes como contexto de sono e hidratação do dia. A tela e a consulta esportiva consultam a marcação já registrada para a data do registro de recuperação.
+
 **Teste.** [test/tasks.test.mjs](../../test/tasks.test.mjs) cobre marcação, notas, médias, datas, RLS e independência dos pontos. Na UI, crie um hábito, marque/desmarque Hoje, edite uma nota pelo painel e confira as médias e a contagem de dias avaliados.

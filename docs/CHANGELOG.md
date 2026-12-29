@@ -14,6 +14,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 - Avaliações com recuperação diária, entrevistas versionadas, decisões vinculadas a ajustes de treino e consulta consolidada de contexto esportivo por intervalo.
 - Skill `treinador-pessoal` no Codex para entrevista adaptativa, prescrição nas três modalidades, acompanhamento da recuperação e registro verificável de decisões pelo terminal do Ritmo.
 - Evolução semanal de Treinos com aderência, carga interna e cobertura, recuperação, corridas comparáveis, resultados de musculação e fortalecimento e histórico por exercício. A tela e o terminal usam a mesma consulta.
+- Agenda de Treinos em Hoje e Consultar data, tarefas com avisos de coincidência no calendário esportivo, objetivos vinculáveis a projetos e marcações de hábitos na recuperação.
 - Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
 
 ## Histórico

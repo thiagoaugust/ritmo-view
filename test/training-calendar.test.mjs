@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availabilityFor, calendarConflicts } from "../app/(workspace)/treinos/training-calendar.ts";
+import { availabilityFor, calendarConflicts, taskCoincides } from "../app/(workspace)/treinos/training-calendar.ts";
 
 test("exceções substituem a semana e conflitos usam apenas dados conhecidos", () => {
   const monday = "2026-12-28";
@@ -19,4 +19,17 @@ test("exceções substituem a semana e conflitos usam apenas dados conhecidos", 
   assert.deepEqual(calendarConflicts([run, { ...strength, scheduled_time: null, planned_duration_minutes: null }], weekly), []);
   assert.deepEqual(calendarConflicts([{ ...run, status: "canceled" }], exception), []);
   assert.deepEqual(calendarConflicts([run], exception), ["Há treino em um dia indisponível."]);
+});
+
+test("compara o horário pontual da tarefa com a agenda dos treinos", () => {
+  const run = { scheduled_time: "08:15:30", planned_duration_minutes: 45, status: "planned" };
+  assert.equal(taskCoincides("08:15:30", [run]), true);
+  assert.equal(taskCoincides("09:00:29", [run]), true);
+  assert.equal(taskCoincides("09:00:30", [run]), false);
+  assert.equal(taskCoincides("08:15:29", [run]), false);
+  assert.equal(taskCoincides(null, [run]), false);
+  assert.equal(taskCoincides("08:15:30", [{ ...run, scheduled_time: null }]), false);
+  assert.equal(taskCoincides("08:15:30", [{ ...run, planned_duration_minutes: null }]), true);
+  assert.equal(taskCoincides("08:16", [{ ...run, planned_duration_minutes: null }]), false);
+  assert.equal(taskCoincides("08:30", [{ ...run, status: "canceled" }, { ...run, status: "not_done" }]), false);
 });
