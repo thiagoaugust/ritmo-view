@@ -40,10 +40,17 @@ Ao registrar a execução, use o mesmo número de série com **Esquerdo** e **Di
 - Em **Planejamento**, inclua regras de disponibilidade, objetivos, provas, ciclos e vínculos em um rascunho. Crie os ciclos superiores antes de selecioná-los como pai. Para vincular um treino existente, selecione seu dia, o treino e o ciclo que contém essa data. Use **Salvar planejamento** para gravar o conjunto e **Desfazer última gravação** para recuperar a versão anterior quando os vínculos ainda forem válidos.
 - Cadastre uma janela por dia da semana. Uma exceção substitui toda a regra recorrente no dia indicado. Marque **Dia indisponível** para bloquear a disponibilidade e **Preferir descanso** para indicar uma preferência. A duração máxima é a soma prevista no dia. O calendário apresenta as janelas, as preferências, as provas e o ciclo dos treinos vinculados. Os avisos usam os treinos de todas as modalidades daquele dia, inclusive com filtro ativo. A sobreposição exige horários e durações positivas conhecidos. Sessões canceladas ou não realizadas ficam fora dos avisos.
 
+## Avaliações e recuperação
+
+Na **Visão geral**, use **Registrar recuperação** para lançar ou corrigir os dados de um dia, mesmo sem treino. Informe sono, disposição, fadiga, estresse, motivação, dores, sintomas e medições disponíveis. As listas por região permitem registrar intensidades separadas.
+
+Em **Avaliações**, filtre o histórico por período e abra um registro para editar. Em **Nova entrevista**, informe tipo, data e horário, acrescente perguntas e respostas e vincule sessões pela data planejada. Depois de salvar, reabra a entrevista para consultar suas decisões ou registrar a justificativa para manter o plano. Ajustes de treino justificados e reversões usam o [contrato de avaliações](../API.md#recuperação-entrevistas-e-decisões).
+
 ## Consultas
 
 - Consulte `training_sessions` por `id` ou por intervalo de `scheduled_on`. Filtre por `modality` para restringir o calendário. Consulte `training_executions` por `session_id` ou por intervalo de `performed_on` para buscar resultados.
 - `ritmo_training_history(session_id)` lista os eventos da própria conta em ordem de versão. A data original vem de `scheduled_on_after` no evento `create`. Para o rótulo Reagendado, use o último evento com `is_effective_reschedule = true` e leia `scheduled_on_before` e `scheduled_time_before` para exibir a agenda anterior. `undoes_operation_id` identifica o evento desfeito.
+- `ritmo_training_context` reúne perfil vigente, planejamento, recuperação e treinos com resultados resumidos por intervalo. As consultas de recuperação e entrevistas também permitem abrir uma versão e paginar o histórico. Veja os [argumentos de avaliações](../API.md#recuperação-entrevistas-e-decisões).
 - Use a sessão da conta e a chave publicável. Consulte os [argumentos das RPCs](../API.md#treinos) e as [permissões do banco](../DATABASE.md#permissões).
 
 ## Terminal do Codex
@@ -67,4 +74,4 @@ Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. P
 
 ## Verificação
 
-`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica a precedência das exceções e os conflitos do calendário. Os testes de banco usam dados fictícios e cobrem as três modalidades, incluindo resultados por lado, versões do perfil e da ficha, vínculos, isolamento, reenvio, reversão e rollback. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).
+`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica o calendário, as três modalidades, os vínculos, as versões e a recuperação diária. O teste de avaliações cobre entrevista com sessões, decisão de manter, alteração reversível, reenvio, isolamento e rollback. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).

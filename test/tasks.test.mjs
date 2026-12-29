@@ -55,6 +55,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000003_ritmo_running.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000004_ritmo_strength.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000005_ritmo_running_strength.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000006_ritmo_training_assessments.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -1198,6 +1199,80 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
       [strengthening])).rows, [{ template_id: template, template_version: 1 }]);
     await actAs(other);
     assert.deepEqual(await history(), []);
+    await actAs(owner);
+  });
+
+  await t.test("versiona recuperação e entrevistas e vincula decisões a alterações reversíveis", async () => {
+    const interview = randomUUID();
+    const save = async (kind, version, data, { id = null, sessions = [], changes = [], operation = randomUUID() } = {}) =>
+      (await db.query(`select public.ritmo_save_training_assessment($1,$2,'codex',$3,$4,$5,$6,$7) as result`,
+        [kind, operation, version, JSON.stringify(data), id, sessions, JSON.stringify(changes)])).rows[0].result;
+    const train = (id, on, modality) => db.query("select public.ritmo_training('create',$1,$2,'codex',null,$3)",
+      [id, randomUUID(), { name: "Treino fictício", modality, scheduled_on: on }]);
+    const context = async (start, end, offset = 0) =>
+      (await db.query("select public.ritmo_training_context($1,$2,$3) as result", [start, end, offset])).rows[0].result;
+    const day = "2020-08-05";
+    const recovery = { day, sleep_hours: 6.5, physical_fatigue: 0, localized_pain: [{ region: "Joelho", intensity: 0 }], hrv_ms: 42 };
+    const operation = randomUUID();
+    assert.equal((await context(day, day)).sessions.length, 0);
+    const first = await save("recovery", 0, recovery, { operation });
+    assert.deepEqual(await save("recovery", 0, recovery, { operation }), first);
+    await assert.rejects(save("recovery", 0, { ...recovery, sleep_hours: 7 }, { operation }), { code: "22023" });
+    await assert.rejects(save("recovery", 0, recovery), { code: "PT409" });
+    await assert.rejects(save("recovery", 1, { day, muscle_fatigue: [{ region: "Quadril", intensity: 11 }] }), { code: "23514" });
+    await save("recovery", 1, { ...recovery, sleep_hours: 7 });
+    const recovered = (await context(day, day)).recovery[0];
+    assert.equal(recovered.version, 2);
+    assert.equal(recovered.physical_fatigue, 0);
+    assert.equal(recovered.readiness, null);
+    assert.deepEqual(recovered.localized_pain, recovery.localized_pain);
+    assert.equal((await db.query("select count(*)::int as n from public.training_recovery where day = $1", [day])).rows[0].n, 2);
+
+    const [run, strength, strengthening, foreign] = Array.from({ length: 4 }, () => randomUUID());
+    await train(run, tomorrow, "running");
+    await train(strength, tomorrow, "strength");
+    await train(strengthening, tomorrow, "running_strength");
+    await actAs(other);
+    await train(foreign, tomorrow, "running");
+    await actAs(owner);
+    const data = { kind: "weekly_review", day: today, interviewed_at: "12:30:00", answers: [{ question: "Como foi?", answer: "Leve" }],
+      structured_data: { readiness: 0 }, summary: "Sem intercorrências" };
+    await assert.rejects(save("interview", 0, data, { id: interview, sessions: [run, foreign] }), { code: "23503" });
+    await save("interview", 0, data, { id: interview, sessions: [run, strength] });
+    const edited = { ...data, answers: [...data.answers, { question: "E o sono?", answer: "Regular" }] };
+    await save("interview", 1, edited, { id: interview, sessions: [run, strength] });
+    assert.deepEqual((await db.query("select answers from public.training_interviews_current where id = $1", [interview])).rows[0].answers, edited.answers);
+    assert.equal((await db.query("select count(*)::int as n from public.training_interview_sessions where interview_id = $1 and interview_version = 2",
+      [interview])).rows[0].n, 2);
+    const justification = { justification: "A avaliação indicou manter o plano." };
+    await assert.rejects(save("decision", 1, justification, { id: interview }), { code: "PT409" });
+    const kept = await save("decision", 2, justification, { id: interview });
+    assert.deepEqual(kept.operations, []);
+    const change = { action: "reschedule", session_id: run, expected_version: 1, operation_id: randomUUID(), data: { scheduled_on: future } };
+    await assert.rejects(save("decision", 2, justification, { id: interview, changes: [change, { ...change,
+      session_id: strength, expected_version: 5, operation_id: randomUUID() }] }), { code: "PT409" });
+    assert.equal((await db.query("select count(*)::int as n from public.training_decisions where interview_id = $1", [interview])).rows[0].n, 1);
+    const adjust = { id: interview, changes: [change], operation: randomUUID() };
+    const changed = await save("decision", 2, { justification: "Ajustar o horário do estímulo." }, adjust);
+    assert.deepEqual(await save("decision", 2, { justification: "Ajustar o horário do estímulo." }, adjust), changed);
+    assert.deepEqual((await db.query("select session_id, version_before, version_after from public.training_decision_changes where decision_id = $1",
+      [changed.decision_id])).rows, [{ session_id: run, version_before: 1, version_after: 2 }]);
+    await save("decision", 2, { justification: "Restaurar o dia planejado." }, { id: interview, changes: [{ action: "undo",
+      session_id: run, expected_version: 2, operation_id: randomUUID(), undo_operation_id: change.operation_id }] });
+    const window = await context(tomorrow, tomorrow);
+    assert.ok([run, strength, strengthening].every((id) => window.sessions.some((session) => session.id === id)));
+    assert.equal(window.sessions.find(({ id }) => id === run).version, 3);
+    assert.equal((await context(tomorrow, tomorrow, 50)).sessions.length, 0);
+    await assert.rejects(context(tomorrow, today), { code: "22023" });
+    await actAs(other);
+    assert.deepEqual((await db.query("select * from public.training_interviews_current where id = $1", [interview])).rows, []);
+    assert.deepEqual((await db.query("select * from public.training_decision_changes where decision_id = $1", [changed.decision_id])).rows, []);
+    assert.deepEqual((await context(day, day)).recovery, []);
+    assert.ok((await context(tomorrow, tomorrow)).sessions.every((session) => session.id === foreign));
+    await db.exec("set role anon");
+    await assert.rejects(context(day, day), { code: "42501" });
+    await assert.rejects(save("recovery", 0, recovery), { code: "42501" });
+    await db.exec("set role authenticated");
     await actAs(owner);
   });
 });

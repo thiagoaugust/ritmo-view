@@ -26,6 +26,9 @@ PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem 
 | `ritmo_private.training_profiles` | PK `(user_id, version)`. Vigência, origem e parâmetros esportivos tipados. Recordes, zonas e cargas usam JSONB validado. UUID da operação único por conta |
 | `ritmo_private.training_plan_versions` | PK `(user_id, version)`. Operação, origem, data e versão do conjunto. A reversão cria uma versão que aponta para o conjunto anterior |
 | `ritmo_private.training_availability`, `training_goals`, `training_races`, `training_cycles`, `training_cycle_sessions` | Coleções tipadas de um conjunto de planejamento. Disponibilidade tem chave por dia ou data, objetivos, provas e ciclos usam UUIDs e vínculos de sessão conferem a conta. A hierarquia e as referências de ciclo ficam dentro do mesmo conjunto |
+| `public.training_recovery` e `public.training_interviews` | Versões imutáveis por `(user_id, day, version)` e `(user_id, id, version)`. Colunas tipadas e JSONB validado para relatos por região, respostas e dados estruturados. As views com sufixo `_current` selecionam a versão mais recente |
+| `public.training_interview_sessions`, `public.training_decisions` e `public.training_decision_operations` | Referências à versão da entrevista, à sessão ativa e aos eventos de treino dentro da mesma conta. `training_decision_changes` projeta a ordem, os UUIDs e as versões dos ajustes |
+| `ritmo_private.training_assessment_requests` | UUID por conta, verificação do pedido e resposta para reenvio idempotente |
 | `ritmo_private.task_quotas` | PK `(user_id, bucket)`. `used`, `expires_at`. Buckets `import_requests` e `created_tasks` |
 | View `public.ritmo_project_state` | `user_id`, `id`, `has_milestones`, `status`. Deriva o estado de projetos, tarefas e marcos. `completed_on` é calculado pelo snapshot |
 
@@ -39,6 +42,7 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - `training_sessions` e `training_executions` concedem leitura à própria conta sob RLS. `ritmo_training` é a operação de escrita. `ritmo_training_history` projeta os metadados de auditoria da conta, com o motivo, as notas e os valores anteriores restritos ao schema privado. Desfazer criação oculta a sessão e preserva seu UUID e seus eventos. Vínculos que precisam manter a sessão ativa referenciam `(user_id, active_id)` e assim impedem retirar uma sessão da agenda enquanto houver dependentes.
 - Perfil e planejamento ficam em tabelas privadas com RLS e sem leitura direta. As quatro RPCs derivam a conta de `auth.uid()`. A leitura de perfil retorna o conteúdo de uma versão e os metadados do histórico recente. A validação de vínculo ao planejamento vigente também roda ao reagendar ou retirar um treino da agenda.
 - Biblioteca, fichas, prescrições e séries concedem leitura à própria conta sob RLS. As escritas passam por `ritmo_save_strength_catalog` e `ritmo_training`. `ritmo_strength_history` usa os privilégios do chamador. Os vínculos de prescrição e execução conferem a conta e a sessão.
+- Recuperação, entrevistas, decisões e vínculos usam RLS e leitura da própria conta. As views de versões atuais usam `security_invoker`. `training_decision_changes` filtra por `auth.uid()` e expõe apenas os metadados dos eventos ligados à decisão. A RPC de gravação deriva a conta e grava a versão ou a decisão inteira em uma transação.
 - O schema `ritmo_private` é reservado às rotinas internas. O trigger `charge_created_task` cobra criações efetivas. `check_milestone_description` limita descrições novas ou alteradas.
 
 ## Origem do esquema
@@ -52,3 +56,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Corrida estruturada](../supabase/migrations/20261228000003_ritmo_running.sql).
 - [Biblioteca e musculação](../supabase/migrations/20261228000004_ritmo_strength.sql).
 - [Fortalecimento para corrida](../supabase/migrations/20261228000005_ritmo_running_strength.sql).
+- [Recuperação, entrevistas e decisões](../supabase/migrations/20261228000006_ritmo_training_assessments.sql).

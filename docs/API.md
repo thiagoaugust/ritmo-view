@@ -50,6 +50,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_training`, `ritmo_training_history` | Gravar sessão, execução e corrida estruturada, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql), [Corrida](../supabase/migrations/20261228000003_ritmo_running.sql) |
 | `ritmo_training_profile`, `ritmo_save_training_profile`, `ritmo_training_plan`, `ritmo_save_training_plan` | Consultar e versionar perfil e planejamento esportivo | [Perfil e planejamento](../supabase/migrations/20261228000002_ritmo_training_planning.sql) |
 | `ritmo_save_strength_catalog`, `ritmo_strength_history` | Gravar exercícios e fichas e consultar séries por exercício | [Musculação](../supabase/migrations/20261228000004_ritmo_strength.sql), [Fortalecimento](../supabase/migrations/20261228000005_ritmo_running_strength.sql) |
+| `ritmo_save_training_assessment`, `ritmo_training_context` | Versionar recuperação e entrevistas, registrar decisões e consultar contexto esportivo por intervalo | [Avaliações](../supabase/migrations/20261228000006_ritmo_training_assessments.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
 
@@ -119,6 +120,24 @@ Exemplo de `data` para uma execução parcial.
 As gravações retornam `version` e `operation_id`. Use UUID novo por alteração, `origin: "interface"` ou `"codex"`, e a versão atual consultada. O mesmo UUID com os mesmos argumentos retorna o resultado original. `PT409` indica conflito de versão ou de vínculo. Confira a versão do servidor antes de reenviar uma alteração diferente. Datas usam `YYYY-MM-DD` e horários usam `HH:MM` ou `HH:MM:SS`.
 
 No perfil, use `weight_kg`, `height_cm`, `usual_weekly_km`, `easy_pace_seconds`, `threshold_pace_seconds`, `max_hr`, `resting_hr`, `threshold_hr` e `vo2_max` nas unidades indicadas pelos nomes e pela tela. As listas `records`, `reference_loads` e `zones` usam itens `{distance_m, time_seconds}`, `{exercise, kg, reps}` e `{name, unit, min, max}`, respectivamente. `unit` aceita `bpm` e `seconds_per_km`. A [migração](../supabase/migrations/20261228000002_ritmo_training_planning.sql) lista os demais campos opcionais.
+
+### Recuperação, entrevistas e decisões
+
+`ritmo_save_training_assessment` recebe `kind`, `operation_id` (UUID do cliente), `origin` (`interface` ou `codex`), `expected_version` e `data`. Use versão `0` para criar recuperação no dia ou uma entrevista com UUID novo. Reenvie a mesma operação com os mesmos argumentos para recuperar a resposta original. Em `PT409`, consulte a versão atual.
+
+| `kind` | Dados |
+| --- | --- |
+| `recovery` | `data.day` identifica a recuperação. Envie o registro completo com `sleep_hours`, `sleep_quality`, `readiness`, `physical_fatigue`, `stress`, `motivation`, `symptoms`, `resting_hr`, `hrv_ms`, `notes` e até 30 itens `{region, intensity}` em cada lista `muscle_fatigue`, `muscle_soreness` e `localized_pain`. |
+| `interview` | Passe `interview_id` e até 30 UUIDs em `session_ids`. Em `data`, informe `day`, `interviewed_at`, `kind` e `answers` com até 30 pares `{question, answer}` na ordem da entrevista. Inclua `structured_data` como objeto de valores escalares e os textos `notes`, `summary` e `interpretation` conforme disponíveis. |
+| `decision` | Passe `interview_id`, a versão avaliada em `expected_version` e `data.justification`. `changes` vazio mantém o plano. Cada ajuste em `changes` usa os argumentos de `ritmo_training`, com origem e motivo herdados da decisão. A RPC aceita até 20 ações `create`, `edit`, `reschedule`, `cancel` ou `undo` e grava a decisão e os eventos em conjunto. |
+
+Os tipos de entrevista são `initial`, `pre_training`, `post_running`, `post_strength`, `post_running_strength`, `daily_recovery`, `weekly_review`, `monthly_assessment`, `goals_review` e `return_after_break`. Recuperação e entrevista usam datas até o dia atual em São Paulo. As escalas e intensidades da recuperação vão de 0 a 10. Valores vazios ficam ausentes.
+
+A gravação retorna `operation_id`, `version` e o identificador do registro (`day` ou `interview_id`). Uma decisão também retorna `decision_id` e `operations` com os UUIDs e versões das mudanças. Para desfazer uma mudança elegível, consulte `training_decision_changes` e envie o `operation_id` do ajuste como `undo_operation_id` e a versão vigente em `expected_version` para a ação `undo`. Uma nova decisão pode incluir essa operação com a justificativa da reversão.
+
+Use `training_recovery_current` e `training_interviews_current` para ler versões vigentes por data. Para um histórico detalhado, pagine em `training_recovery` por dia e versão ou em `training_interviews` por UUID e versão. `training_interview_sessions` identifica os treinos de uma revisão. `training_decisions` lista as decisões e `training_decision_changes` lista seus ajustes com as versões anterior e posterior.
+
+`ritmo_training_context(start_on, end_on, page_offset)` aceita um intervalo inclusivo de até 366 dias. O perfil usa a versão vigente ao fim do intervalo. O planejamento vigente traz objetivos, disponibilidade recorrente e exceções do período, ciclos sobrepostos e provas do período ou desses ciclos. A consulta seleciona treinos das três modalidades pela data planejada ou efetiva e traz duração, PSE, resultado geral da corrida e até dez séries por treino de musculação ou fortalecimento, incluindo o lado. `recovery` e `sessions` têm até 50 registros cada e compartilham o deslocamento, que começa em `0`. Consulte o treino ou a execução pelo UUID para acessar os resultados completos.
 
 | Coleção em `data` | Campos |
 | --- | --- |

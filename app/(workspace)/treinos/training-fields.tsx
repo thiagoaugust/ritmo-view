@@ -38,7 +38,7 @@ export function TrainingField({ field, value }: { field: Field; value?: FieldVal
     {choices ? <select name={name} defaultValue={initial} required={required}>
       <option value="">Selecione</option>
       {choices.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
-    </select> : type === "textarea" ? <textarea name={name} defaultValue={initial} maxLength={4000} /> :
+    </select> : type === "textarea" ? <textarea name={name} defaultValue={initial} maxLength={4000} required={required} /> :
       type === "checkbox" ? <span><input name={name} type="checkbox" defaultChecked={value === true} /> {label}</span> :
         <input name={name} type={type} defaultValue={initial}
           min={min} max={max} step={type === "time" ? "1" : step} required={required}
@@ -56,11 +56,12 @@ export function readTrainingFields(form: FormData, fields: Field[], prefix = "")
 
 type TrainingWriteArgs =
   | { expected_version: number; data?: object; undo_operation_id?: string }
+  | { kind: "recovery" | "interview" | "decision"; expected_version: number; data: object; interview_id?: string; session_ids?: string[] }
   | { kind: "exercise" | "template"; item_id: string; expected_version: number; data: object }
   | { action: "create" | "edit" | "record_execution"; session_id: string; expected_version?: number; data: object };
 
 export function useTrainingWrite(
-  rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan" | "ritmo_save_strength_catalog" | "ritmo_training",
+  rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan" | "ritmo_save_strength_catalog" | "ritmo_training" | "ritmo_save_training_assessment",
   setModalBusy?: (busy: boolean) => void,
 ) {
   const pending = useRef<{ id: string; payload: string } | null>(null);
