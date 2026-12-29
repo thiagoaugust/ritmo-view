@@ -374,7 +374,8 @@ function CompletionReport({ period, start, end, today, scores }: {
       </tr></thead>
       <tbody>
         {row(periodTotalLabels[period], scoreTotals(scores), "total")}
-        {buckets.map(({ label, totals, current }) => row(label, totals, current ? "current" : undefined))}
+        {(weekly ? [...buckets].reverse() : buckets).map(({ label, totals, current }) =>
+          row(label, totals, current ? "current" : undefined))}
       </tbody>
     </table>
     </div>
