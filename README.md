@@ -63,7 +63,7 @@ O lote é gravado inteiro ou revertido. A API retorna `400` para JSON inválido,
 
 Cada conta pode enviar até 12 requisições de importação por janela de 1 minuto e criar até 1.000 tarefas por janela de 24 horas. A cota de criação inclui tarefas cadastradas pela interface e pela API. Reenviar um lote com os mesmos IDs usa uma requisição, mas só tarefas novas contam para a cota de criação. Em resposta a `429`, aguarde o tempo em segundos indicado por `Retry-After`.
 
-Em uma instalação existente, aplique as [migrações pendentes](supabase/migrations) em ordem antes de publicar esta versão. A rota usa a [migração das cotas](supabase/migrations/20261223000010_ritmo_task_quotas.sql).
+O [workflow de produção](docs/features/deploy-saude.md) aplica as migrações pendentes antes da publicação na Vercel. Para instalações independentes, aplique as [migrações pendentes](supabase/migrations) em ordem antes de publicar. A rota usa a [migração das cotas](supabase/migrations/20261223000010_ritmo_task_quotas.sql).
 
 Se receber `503` indicando que a função de lotes está indisponível, confira `ritmo_create_tasks(jsonb)` e `ritmo_reserve_task_import()` com `to_regprocedure` no SQL Editor. Com as funções instaladas, execute `notify pgrst, 'reload schema';` e teste novamente. [Como atualizar o cache do PostgREST](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
 

@@ -20,7 +20,7 @@ Para revisar ou retomar a implementação de Treinos em sessões separadas, use 
 | Prescrição e execução, biblioteca de exercícios, calendário esportivo, perfil, planejamento, avaliações, métricas de evolução e integração com agenda, projetos e hábitos | [Treinos](features/treinos.md) |
 | GIFs, metadados, licenças e galeria de revisão de exercícios | [Galeria de exercícios](features/treinos.md#galeria-de-revisão-dos-exercícios) |
 | Entrevistas esportivas, prescrição pelo Codex e decisões de ajuste de treino | [Skill treinador-pessoal](../.agents/skills/treinador-pessoal/SKILL.md), [Terminal do Codex](features/treinos.md#terminal-do-codex) |
-| Health check, CI, deploy ou validação de produção | [Deploy e saúde](features/deploy-saude.md) |
+| Health check, CI, migrações no deploy ou validação de produção | [Deploy e saúde](features/deploy-saude.md) |
 
 | Referência | Quando abrir |
 | --- | --- |

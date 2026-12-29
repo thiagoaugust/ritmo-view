@@ -18,6 +18,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 - Evolução semanal de Treinos com aderência, carga interna e cobertura, recuperação, corridas comparáveis, resultados de musculação e fortalecimento e histórico por exercício. A tela e o terminal usam a mesma consulta.
 - Agenda de Treinos em Hoje e Consultar data, tarefas com avisos de coincidência no calendário esportivo, objetivos vinculáveis a projetos e marcações de hábitos na recuperação.
 - Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
+- Aplicação de migrações pendentes do Supabase antes da publicação na Vercel, com continuação pelo histórico remoto.
 
 ## Histórico
 
