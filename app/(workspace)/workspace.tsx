@@ -190,8 +190,8 @@ function TaskEffortSelect({ value, disabled }: { value?: number | null; disabled
   </select></label>;
 }
 
-function TaskEditor({ editor, categories, today, defaultDate, busy, error, close, save }: {
-  editor: Editor; today: string; defaultDate: string; busy: boolean; error: string;
+function TaskEditor({ editor, categories, today, tomorrow, defaultDate, busy, error, close, save }: {
+  editor: Editor; today: string; tomorrow: string; defaultDate: string; busy: boolean; error: string;
   categories: Category[];
   close: () => void; save: (mutation: Mutation) => Promise<boolean>;
 }) {
@@ -236,6 +236,12 @@ function TaskEditor({ editor, categories, today, defaultDate, busy, error, close
         {mode !== "categorize" && <div className="form-row">
           <label>Data<input aria-label="Data" type="date" min={today} max={lastDate} value={date} onChange={(event) => setDate(event.target.value)} required={Boolean(task)} /></label>
           <label>Horário<input name="time" type="time" defaultValue={task?.scheduled_time?.slice(0, 5)} disabled={!date} /></label>
+        </div>}
+        {mode === "edit" && !task?.scheduled_on && <div className="page-actions" role="group" aria-label="Atalhos de data">
+          <button className={date === today ? "primary" : "secondary"} type="button" aria-pressed={date === today}
+            disabled={busy} onClick={() => setDate(today)}>Hoje</button>
+          {tomorrow && <button className={date === tomorrow ? "primary" : "secondary"} type="button" aria-pressed={date === tomorrow}
+            disabled={busy} onClick={() => setDate(tomorrow)}>Amanhã</button>}
         </div>}
         {mode !== "reschedule" && mode !== "categorize" && task?.priority !== 0 && <label>Prioridade<select name="priority" defaultValue={task?.priority ?? (task?.project_id ? "" : 4)} required>
           {task?.project_id && task.priority === null && <option value="" disabled>Escolha a prioridade</option>}
@@ -1444,7 +1450,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           <button className="primary" disabled={busy} onClick={() => void completeTask(focusedTask)}><Icon name="check" /> Concluir tarefa</button>
         </div> : <p className="empty">Esta tarefa já foi concluída ou deixou o plano de hoje.</p>}
       </Modal>}
-      {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
+      {editor && <TaskEditor editor={editor} categories={categories} today={today} tomorrow={tomorrow} defaultDate={defaultDate}
         busy={busy} error={error} close={() => { setEditor(null); setError(""); }} save={mutate} />}
       {catalogPanel && <CatalogEditor kind={catalogPanel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}
         close={closeModal} save={(id, name, category, expected) => catalogPanel === "milestone"

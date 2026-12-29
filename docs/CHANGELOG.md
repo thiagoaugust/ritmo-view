@@ -4,6 +4,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Atalhos Hoje e Amanhã no refinamento de tarefas, junto ao calendário.
 - Redesign com temas Dia, Noite e Automático, dimensões e fonte configuráveis, painel Hoje com modo foco, listas com menu de ações e visualização de pontos e esforço.
 - Índice seletivo, referências transversais e fichas técnicas por módulo.
 - Núcleo de Treinos com prescrição e execução separadas, escrita versionada e idempotente, histórico e reversão sob controle de acesso por conta.
