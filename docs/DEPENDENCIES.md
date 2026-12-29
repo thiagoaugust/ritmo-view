@@ -16,7 +16,7 @@ Versões declaradas em [package.json](../package.json) e resolvidas em [package-
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Cliente do workspace e route handler de importação |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_TOKEN` | Workflow de produção |
-| `SUPABASE_PROJECT_REF` (variável), `SUPABASE_ACCESS_TOKEN` (segredo) | API de migrações no ambiente `production` do GitHub |
+| `SUPABASE_PROJECT_REF` (variável), `SUPABASE_ACCESS_TOKEN` (segredo) | API de migrações no ambiente `production` do GitHub. [Renovar o token](features/deploy-saude.md#renovar-o-token-do-supabase) |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Validador de deploy protegido |
 | `RITMO_TEST_EMAIL`, `RITMO_TEST_PASSWORD` | Fluxo de importação via script local descrito no README. `scripts/` é ignorada pelo Git |
 
