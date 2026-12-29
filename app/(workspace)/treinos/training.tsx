@@ -187,14 +187,14 @@ export function Training() {
     <header className="page-heading">
       <h1>Treinos</h1>
       <div className="page-actions">
-        {Object.entries(creationLabels).map(([modality, label]) => <button className="primary" key={modality}
+        {Object.entries(creationLabels).map(([modality, label]) => <button className="secondary" key={modality}
           onClick={(event) => { setNotice(""); setCreating({ modality: modality as Modality, trigger: event.currentTarget }); }}>{label}</button>)}
         <button className="secondary" ref={refreshButton} onClick={refresh}>Atualizar treinos</button>
       </div>
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
     <div className="training-controls">
-      <div className="page-actions" role="group" aria-label="Área de Treinos">
+      <div className="page-actions view-switch" role="group" aria-label="Área de Treinos">
         <button className={area === "overview" ? "primary" : "secondary"} aria-pressed={area === "overview"}
           onClick={() => setArea("overview")}>Visão geral</button>
         <button className={calendar ? "primary" : "secondary"} aria-pressed={calendar}
@@ -231,7 +231,7 @@ export function Training() {
       <button className="text-button" onClick={refresh}>Tentar novamente</button>
     </div>}
     {scheduleVisible && !current && failed !== key && <p className="date-caption" role="status">Carregando treinos…</p>}
-    {calendar ? <section className="section" aria-label={period === "week" ? "Calendário semanal" : "Calendário mensal"}>
+    {calendar ? <section className="section training-calendar" aria-label={period === "week" ? "Calendário semanal" : "Calendário mensal"}>
       <div className="page-actions" role="group" aria-label="Período do calendário">
         <button className={period === "week" ? "primary" : "secondary"} aria-pressed={period === "week"}
           onClick={() => setPeriod("week")}>Semanal</button>
@@ -257,7 +257,7 @@ export function Training() {
         const rule = availabilityFor(day, plan?.availability ?? []);
         const conflicts = calendarConflicts(allSessions, rule);
         const races = plan?.races.filter((race) => race.race_on === day) ?? [];
-        return <section className="section" key={day}>
+        return <section className="section training-day" key={day}>
           <h2 className="section-heading"><time dateTime={day}>{fullDate.format(asDate(day))}</time></h2>
           {rule && <p className="date-caption">{rule.on_date ? "Exceção" : "Disponibilidade"} · {rule.unavailable ? "Indisponível" :
             [rule.starts_at && `${rule.starts_at.slice(0, 5)} a ${rule.ends_at?.slice(0, 5)}`,

@@ -4,7 +4,7 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| [app/layout.tsx](../app/layout.tsx) | Layout raiz, idioma `pt-BR`, metadados e importação de [app/styles.css](../app/styles.css) |
+| [app/layout.tsx](../app/layout.tsx) | Idioma `pt-BR`, metadados, Geist local, estilos globais e restauração da aparência antes da hidratação |
 | [app/(workspace)/layout.tsx](<../app/(workspace)/layout.tsx>) | Layout compartilhado que monta `Ritmo` |
 | [app/(workspace)/page.tsx](<../app/(workspace)/page.tsx>) | Rota `/`. `Home` retorna `null` e a interface vem do layout |
 | [app/(workspace)/marcos-e-feitos/page.tsx](<../app/(workspace)/marcos-e-feitos/page.tsx>) | Rota `/marcos-e-feitos`, com metadados próprios e `Milestones` |
@@ -12,6 +12,7 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 | [app/(workspace)/workspace.tsx](<../app/(workspace)/workspace.tsx>) | Fronteira `"use client"`. Sessão, shell, navegação, estado e fluxos de tarefas, projetos, categorias, relatórios e registros |
 | [app/(workspace)/supabase.ts](<../app/(workspace)/supabase.ts>) | Cliente Supabase compartilhado pela sessão do shell e pelas consultas de Treinos |
 | [app/(workspace)/](<../app/(workspace)/>) | Componentes de hábitos, progresso e modal usados pelo shell |
+| [app/appearance-preferences.ts](../app/appearance-preferences.ts) | Opções de aparência locais ao navegador, inicialização antecipada e chaves do armazenamento |
 | [app/](../app/) | Helpers puros `agenda.mjs`, `category-report.mjs` e `project-progress.ts` |
 | [app/api/](../app/api/) | Route Handlers de importação e saúde |
 | [supabase/migrations/](../supabase/migrations/) | Evolução ordenada do esquema, RLS, funções e triggers |

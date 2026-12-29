@@ -4,12 +4,14 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Redesign com temas Dia, Noite e Automático, dimensões e fonte configuráveis, painel Hoje com modo foco, listas com menu de ações e visualização de pontos e esforço.
 - Índice seletivo, referências transversais e fichas técnicas por módulo.
 - Núcleo de Treinos com prescrição e execução separadas, escrita versionada e idempotente, histórico e reversão sob controle de acesso por conta.
 - Página de Treinos com visão geral, calendário semanal, filtros e registro de execução. A skill `ritmo` usa o mesmo contrato de Treinos no terminal.
 - Perfil esportivo com versões e vigência, planejamento reversível de objetivos, provas e ciclos e calendário mensal com disponibilidade e conflitos.
 - Prescrição de corrida com tipos e blocos ordenados, resultados parciais por bloco e repetição e referência à versão prescrita.
 - Biblioteca de exercícios, fichas versionadas de musculação e histórico por exercício com séries de aquecimento e trabalho vinculadas à prescrição usada.
+- Galeria independente de revisão com GIFs licenciados, catálogo de exercícios e registro das pendências de mídia.
 - Fortalecimento para corrida com catálogo compartilhado, fichas versionadas, prescrição específica e séries por lado no histórico do exercício.
 - Avaliações com recuperação diária, entrevistas versionadas, decisões vinculadas a ajustes de treino e consulta consolidada de contexto esportivo por intervalo.
 - Skill `treinador-pessoal` no Codex para entrevista adaptativa, prescrição nas três modalidades, acompanhamento da recuperação e registro verificável de decisões pelo terminal do Ritmo.

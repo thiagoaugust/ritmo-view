@@ -1,0 +1,707 @@
+{
+  "version": 1,
+  "site": "https://hammaadworks.github.io/stickfit",
+  "license": {
+    "code": "MIT",
+    "animations": "CC-BY-4.0"
+  },
+  "credit": "Animations: stickfit by Hammaad, https://hammaadworks.github.io/stickfit (CC BY 4.0)",
+  "params": {
+    "color": "hex figure colour",
+    "prop": "hex prop colour",
+    "bg": "transparent | light | hex",
+    "size": "px",
+    "speed": "0.5-2",
+    "glow": "0 to hide"
+  },
+  "groups": [
+    {
+      "id": "calisthenics",
+      "name": "Calisthenics",
+      "about": "Bodyweight, bands, dumbbells, kettlebell, mudgar and a pull-up bar."
+    },
+    {
+      "id": "gentle",
+      "name": "Gentle strength",
+      "about": "For adults over 50: chair-supported, band-first, slow and steady."
+    },
+    {
+      "id": "mobility",
+      "name": "Warm-up and cool-down",
+      "about": "Easy moves to start and finish any session."
+    }
+  ],
+  "programs": [
+    {
+      "id": "calisthenics-session",
+      "name": "Calisthenics session",
+      "about": "Warm up, pull, push, legs, core, then a finisher.",
+      "moves": [
+        "march-in-place",
+        "arm-circles",
+        "band-pull-apart",
+        "band-face-pull",
+        "bar-hang",
+        "pull-up",
+        "top-hold",
+        "dumbbell-row",
+        "push-up",
+        "dumbbell-press",
+        "curls",
+        "goblet-squat",
+        "glute-bridge",
+        "kettlebell-swing",
+        "mudgar-swing",
+        "fist-plank",
+        "hollow-hold",
+        "leg-raises",
+        "shoulder-taps",
+        "mountain-climbers",
+        "band-punches",
+        "burpees"
+      ]
+    },
+    {
+      "id": "gentle-session",
+      "name": "Gentle strength, 50+",
+      "about": "Chair and band. Warm up, standing legs and balance, seated strength, stretch.",
+      "moves": [
+        "march-in-place",
+        "arm-circles",
+        "ankle-circles",
+        "sit-to-stand-band",
+        "band-side-leg-raise",
+        "chair-heel-raise",
+        "one-leg-balance",
+        "stairs-with-rail",
+        "seated-band-pull-apart",
+        "seated-chin-tuck",
+        "seated-back-extension",
+        "seated-band-curl",
+        "seated-band-leg-press",
+        "seated-band-hamstring-curl",
+        "seated-band-ankle-press",
+        "seated-knee-lifts",
+        "chair-twist",
+        "seated-hamstring-stretch"
+      ]
+    }
+  ],
+  "moves": [
+    {
+      "id": "band-pull-apart",
+      "name": "Band pull-apart",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Band"
+      ],
+      "cue": "Arms straight at shoulder height, squeeze shoulder blades, return slowly.",
+      "files": {
+        "svg": "animations/svg/band-pull-apart.svg",
+        "gif": "animations/gif/band-pull-apart.gif",
+        "webp": "animations/webp/band-pull-apart.webp"
+      }
+    },
+    {
+      "id": "band-face-pull",
+      "name": "Band face pull",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Band"
+      ],
+      "cue": "Pull the band toward the face, elbows high and wide, hands beside the ears.",
+      "files": {
+        "svg": "animations/svg/band-face-pull.svg",
+        "gif": "animations/gif/band-face-pull.gif",
+        "webp": "animations/webp/band-face-pull.webp"
+      }
+    },
+    {
+      "id": "kettlebell-swing",
+      "name": "Kettlebell swing",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Full body",
+      "equipment": [
+        "Kettlebell"
+      ],
+      "cue": "Hinge at the hips with a flat back, snap the hips forward, arms just guide the bell.",
+      "files": {
+        "svg": "animations/svg/kettlebell-swing.svg",
+        "gif": "animations/gif/kettlebell-swing.gif",
+        "webp": "animations/webp/kettlebell-swing.webp"
+      }
+    },
+    {
+      "id": "mudgar-swing",
+      "name": "Mudgar swing",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Full body",
+      "equipment": [
+        "Mudgar"
+      ],
+      "cue": "Club up in front, let it drop behind the back over the shoulder, pull it back up.",
+      "files": {
+        "svg": "animations/svg/mudgar-swing.svg",
+        "gif": "animations/gif/mudgar-swing.gif",
+        "webp": "animations/webp/mudgar-swing.webp"
+      }
+    },
+    {
+      "id": "pull-up",
+      "name": "Pull-up",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Pull-up bar"
+      ],
+      "cue": "From a straight hang, pull the chest toward the bar until the chin clears it; lower with control.",
+      "files": {
+        "svg": "animations/svg/pull-up.svg",
+        "gif": "animations/gif/pull-up.gif",
+        "webp": "animations/webp/pull-up.webp"
+      }
+    },
+    {
+      "id": "bar-hang",
+      "name": "Bar hang",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Pull-up bar"
+      ],
+      "cue": "Hang with straight arms, shoulders gently pulled down, body still.",
+      "files": {
+        "svg": "animations/svg/bar-hang.svg",
+        "gif": "animations/gif/bar-hang.gif",
+        "webp": "animations/webp/bar-hang.webp"
+      }
+    },
+    {
+      "id": "top-hold",
+      "name": "Top hold",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Pull-up bar"
+      ],
+      "cue": "Hold the top of the pull-up, chin over the bar, elbows down.",
+      "files": {
+        "svg": "animations/svg/top-hold.svg",
+        "gif": "animations/gif/top-hold.gif",
+        "webp": "animations/webp/top-hold.webp"
+      }
+    },
+    {
+      "id": "dumbbell-press",
+      "name": "Dumbbell press",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Dumbbells"
+      ],
+      "cue": "From the shoulders, press both dumbbells straight overhead; lower to the ears.",
+      "files": {
+        "svg": "animations/svg/dumbbell-press.svg",
+        "gif": "animations/gif/dumbbell-press.gif",
+        "webp": "animations/webp/dumbbell-press.webp"
+      }
+    },
+    {
+      "id": "dumbbell-row",
+      "name": "Dumbbell row",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Dumbbells"
+      ],
+      "cue": "Hinge with a flat back, pull the dumbbells to the hips, elbows close to the body.",
+      "files": {
+        "svg": "animations/svg/dumbbell-row.svg",
+        "gif": "animations/gif/dumbbell-row.gif",
+        "webp": "animations/webp/dumbbell-row.webp"
+      }
+    },
+    {
+      "id": "curls",
+      "name": "Curls",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Dumbbells"
+      ],
+      "cue": "Elbows pinned at the sides, curl up, lower slowly. No swinging.",
+      "files": {
+        "svg": "animations/svg/curls.svg",
+        "gif": "animations/gif/curls.gif",
+        "webp": "animations/webp/curls.webp"
+      }
+    },
+    {
+      "id": "goblet-squat",
+      "name": "Goblet squat",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Lower body",
+      "equipment": [
+        "Dumbbells"
+      ],
+      "cue": "Weight at the chest, sit down between the heels, chest up, heels down.",
+      "files": {
+        "svg": "animations/svg/goblet-squat.svg",
+        "gif": "animations/gif/goblet-squat.gif",
+        "webp": "animations/webp/goblet-squat.webp"
+      }
+    },
+    {
+      "id": "glute-bridge",
+      "name": "Glute bridge",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Lower body",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Feet flat, push through the heels, lift the hips until shoulders, hips and knees line up.",
+      "files": {
+        "svg": "animations/svg/glute-bridge.svg",
+        "gif": "animations/gif/glute-bridge.gif",
+        "webp": "animations/webp/glute-bridge.webp"
+      }
+    },
+    {
+      "id": "push-up",
+      "name": "Push-up",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Body in one straight line, lower the chest between the hands, elbows angled back.",
+      "files": {
+        "svg": "animations/svg/push-up.svg",
+        "gif": "animations/gif/push-up.gif",
+        "webp": "animations/webp/push-up.webp"
+      }
+    },
+    {
+      "id": "shoulder-taps",
+      "name": "Shoulder taps",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Core",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "In a high plank, tap the opposite shoulder; keep the hips still.",
+      "files": {
+        "svg": "animations/svg/shoulder-taps.svg",
+        "gif": "animations/gif/shoulder-taps.gif",
+        "webp": "animations/webp/shoulder-taps.webp"
+      }
+    },
+    {
+      "id": "mountain-climbers",
+      "name": "Mountain climbers",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Core",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "High plank, drive one knee to the chest, switch; hips stay level.",
+      "files": {
+        "svg": "animations/svg/mountain-climbers.svg",
+        "gif": "animations/gif/mountain-climbers.gif",
+        "webp": "animations/webp/mountain-climbers.webp"
+      }
+    },
+    {
+      "id": "leg-raises",
+      "name": "Leg raises",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Core",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Lower back pressed down, raise straight legs to vertical, lower without touching the floor.",
+      "files": {
+        "svg": "animations/svg/leg-raises.svg",
+        "gif": "animations/gif/leg-raises.gif",
+        "webp": "animations/webp/leg-raises.webp"
+      }
+    },
+    {
+      "id": "fist-plank",
+      "name": "Fist plank",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Core",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Forearms down with fists, elbows under shoulders, body straight from head to heels.",
+      "files": {
+        "svg": "animations/svg/fist-plank.svg",
+        "gif": "animations/gif/fist-plank.gif",
+        "webp": "animations/webp/fist-plank.webp"
+      }
+    },
+    {
+      "id": "hollow-hold",
+      "name": "Hollow hold",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Core",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Lower back on the floor, shoulders and legs lifted, arms by the ears.",
+      "files": {
+        "svg": "animations/svg/hollow-hold.svg",
+        "gif": "animations/gif/hollow-hold.gif",
+        "webp": "animations/webp/hollow-hold.webp"
+      }
+    },
+    {
+      "id": "burpees",
+      "name": "Burpees",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Full body",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Squat, hands down, jump the feet back to a plank, jump them in, stand and jump.",
+      "files": {
+        "svg": "animations/svg/burpees.svg",
+        "gif": "animations/gif/burpees.gif",
+        "webp": "animations/webp/burpees.webp"
+      }
+    },
+    {
+      "id": "band-punches",
+      "name": "Band punches",
+      "group": "calisthenics",
+      "groupName": "Calisthenics",
+      "area": "Upper body",
+      "equipment": [
+        "Band"
+      ],
+      "cue": "Band behind the back, punch straight out one arm at a time, the other hand guards the chin.",
+      "files": {
+        "svg": "animations/svg/band-punches.svg",
+        "gif": "animations/gif/band-punches.gif",
+        "webp": "animations/webp/band-punches.webp"
+      }
+    },
+    {
+      "id": "sit-to-stand-band",
+      "name": "Sit-to-stand with band",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Band above the knees, push knees gently out, lean forward, stand up tall; sit back down slowly.",
+      "files": {
+        "svg": "animations/svg/sit-to-stand-band.svg",
+        "gif": "animations/gif/sit-to-stand-band.gif",
+        "webp": "animations/webp/sit-to-stand-band.webp"
+      }
+    },
+    {
+      "id": "band-side-leg-raise",
+      "name": "Band side leg raise (chair)",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Hold the chair, stand tall, lift the leg out to the side against the band, lower slowly.",
+      "files": {
+        "svg": "animations/svg/band-side-leg-raise.svg",
+        "gif": "animations/gif/band-side-leg-raise.gif",
+        "webp": "animations/webp/band-side-leg-raise.webp"
+      }
+    },
+    {
+      "id": "seated-band-pull-apart",
+      "name": "Seated band pull-apart",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Upper body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Sit tall, arms straight at shoulder height, open the band wide, return slowly.",
+      "files": {
+        "svg": "animations/svg/seated-band-pull-apart.svg",
+        "gif": "animations/gif/seated-band-pull-apart.gif",
+        "webp": "animations/webp/seated-band-pull-apart.webp"
+      }
+    },
+    {
+      "id": "seated-chin-tuck",
+      "name": "Seated chin tuck",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Upper body",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Sit tall, eyes level, slide the chin straight back (a double chin), hold 5 seconds, relax.",
+      "files": {
+        "svg": "animations/svg/seated-chin-tuck.svg",
+        "gif": "animations/gif/seated-chin-tuck.gif",
+        "webp": "animations/webp/seated-chin-tuck.webp"
+      }
+    },
+    {
+      "id": "seated-back-extension",
+      "name": "Seated back extension",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Upper body",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Sit back in a firm chair, arms crossed on the chest, gently lean the upper back over the chair top and look a little up; hold 3 seconds, sit tall again.",
+      "files": {
+        "svg": "animations/svg/seated-back-extension.svg",
+        "gif": "animations/gif/seated-back-extension.gif",
+        "webp": "animations/webp/seated-back-extension.webp"
+      }
+    },
+    {
+      "id": "seated-band-curl",
+      "name": "Seated band curl",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Upper body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Band under the feet, elbows at the sides, curl up, lower slowly.",
+      "files": {
+        "svg": "animations/svg/seated-band-curl.svg",
+        "gif": "animations/gif/seated-band-curl.gif",
+        "webp": "animations/webp/seated-band-curl.webp"
+      }
+    },
+    {
+      "id": "one-leg-balance",
+      "name": "One-leg balance (chair)",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "One hand on the chair, lift one foot a little, stand tall and steady, then switch.",
+      "files": {
+        "svg": "animations/svg/one-leg-balance.svg",
+        "gif": "animations/gif/one-leg-balance.gif",
+        "webp": "animations/webp/one-leg-balance.webp"
+      }
+    },
+    {
+      "id": "chair-heel-raise",
+      "name": "Heel raises (chair)",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Hold the chair, rise slowly onto the toes, pause at the top, lower the heels with control.",
+      "files": {
+        "svg": "animations/svg/chair-heel-raise.svg",
+        "gif": "animations/gif/chair-heel-raise.gif",
+        "webp": "animations/webp/chair-heel-raise.webp"
+      }
+    },
+    {
+      "id": "seated-band-leg-press",
+      "name": "Seated band leg press",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Band around the foot, hands at the chest, press the leg out straight, bend back slowly.",
+      "files": {
+        "svg": "animations/svg/seated-band-leg-press.svg",
+        "gif": "animations/gif/seated-band-leg-press.gif",
+        "webp": "animations/webp/seated-band-leg-press.webp"
+      }
+    },
+    {
+      "id": "seated-band-hamstring-curl",
+      "name": "Seated band hamstring curl",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Band tied in front around the ankle, pull the heel back under the chair, return slowly.",
+      "files": {
+        "svg": "animations/svg/seated-band-hamstring-curl.svg",
+        "gif": "animations/gif/seated-band-hamstring-curl.gif",
+        "webp": "animations/webp/seated-band-hamstring-curl.webp"
+      }
+    },
+    {
+      "id": "seated-band-ankle-press",
+      "name": "Seated band ankle press",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Band",
+        "Chair"
+      ],
+      "cue": "Leg out, band around the ball of the foot, point the toes away like pressing a pedal, return.",
+      "files": {
+        "svg": "animations/svg/seated-band-ankle-press.svg",
+        "gif": "animations/gif/seated-band-ankle-press.gif",
+        "webp": "animations/webp/seated-band-ankle-press.webp"
+      }
+    },
+    {
+      "id": "seated-knee-lifts",
+      "name": "Seated knee lifts",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Core",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Sit tall, lift one knee, lower, then the other.",
+      "files": {
+        "svg": "animations/svg/seated-knee-lifts.svg",
+        "gif": "animations/gif/seated-knee-lifts.gif",
+        "webp": "animations/webp/seated-knee-lifts.webp"
+      }
+    },
+    {
+      "id": "stairs-with-rail",
+      "name": "Stairs with a rail",
+      "group": "gentle",
+      "groupName": "Gentle strength",
+      "area": "Lower body",
+      "equipment": [
+        "Stairs"
+      ],
+      "cue": "Hold the rail, step up with one foot, bring the other up, step down the same way.",
+      "files": {
+        "svg": "animations/svg/stairs-with-rail.svg",
+        "gif": "animations/gif/stairs-with-rail.gif",
+        "webp": "animations/webp/stairs-with-rail.webp"
+      }
+    },
+    {
+      "id": "march-in-place",
+      "name": "March in place",
+      "group": "mobility",
+      "groupName": "Warm-up and cool-down",
+      "area": "Mobility",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Lift the knees in turn, swing the opposite arm, stand tall.",
+      "files": {
+        "svg": "animations/svg/march-in-place.svg",
+        "gif": "animations/gif/march-in-place.gif",
+        "webp": "animations/webp/march-in-place.webp"
+      }
+    },
+    {
+      "id": "arm-circles",
+      "name": "Arm circles",
+      "group": "mobility",
+      "groupName": "Warm-up and cool-down",
+      "area": "Mobility",
+      "equipment": [
+        "Bodyweight"
+      ],
+      "cue": "Arms out at shoulder height, small smooth circles.",
+      "files": {
+        "svg": "animations/svg/arm-circles.svg",
+        "gif": "animations/gif/arm-circles.gif",
+        "webp": "animations/webp/arm-circles.webp"
+      }
+    },
+    {
+      "id": "chair-twist",
+      "name": "Chair twist",
+      "group": "mobility",
+      "groupName": "Warm-up and cool-down",
+      "area": "Mobility",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Sit tall, one hand on the opposite knee, the other on the chair back, turn gently; switch sides.",
+      "files": {
+        "svg": "animations/svg/chair-twist.svg",
+        "gif": "animations/gif/chair-twist.gif",
+        "webp": "animations/webp/chair-twist.webp"
+      }
+    },
+    {
+      "id": "seated-hamstring-stretch",
+      "name": "Seated hamstring stretch",
+      "group": "mobility",
+      "groupName": "Warm-up and cool-down",
+      "area": "Mobility",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "At the chair edge, one leg straight with the heel down, lean forward from the hips with a long back.",
+      "files": {
+        "svg": "animations/svg/seated-hamstring-stretch.svg",
+        "gif": "animations/gif/seated-hamstring-stretch.gif",
+        "webp": "animations/webp/seated-hamstring-stretch.webp"
+      }
+    },
+    {
+      "id": "ankle-circles",
+      "name": "Ankle circles",
+      "group": "mobility",
+      "groupName": "Warm-up and cool-down",
+      "area": "Mobility",
+      "equipment": [
+        "Chair"
+      ],
+      "cue": "Seated, one leg out, draw slow circles with the toes.",
+      "files": {
+        "svg": "animations/svg/ankle-circles.svg",
+        "gif": "animations/gif/ankle-circles.gif",
+        "webp": "animations/webp/ankle-circles.webp"
+      }
+    }
+  ]
+}

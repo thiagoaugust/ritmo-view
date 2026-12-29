@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galeria de exercícios | Ritmo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f4f5ef;
+      --surface: #fff;
+      --ink: #142b23;
+      --muted: #52625a;
+      --line: #cdd8ce;
+      --accent: #135d42;
+      --ready: #ddf2e6;
+      --pending: #faeccf;
+      --pending-ink: #684711;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) {
+        --page: #111916; --surface: #1b2822; --ink: #edf6ec;
+        --muted: #bacbc0; --line: #3c5246; --accent: #a1edc0;
+        --ready: #253f31; --pending: #44361f; --pending-ink: #ffdb9b;
+      }
+    }
+    [data-theme="light"] { color-scheme: light; }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --page: #111916; --surface: #1b2822; --ink: #edf6ec;
+      --muted: #bacbc0; --line: #3c5246; --accent: #a1edc0;
+      --ready: #253f31; --pending: #44361f; --pending-ink: #ffdb9b;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--page);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main { max-width: 80rem; margin: auto; padding: clamp(1rem, 4vw, 3.5rem); }
+    header { padding-block: 0.5rem 1.5rem; border-bottom: 1px solid var(--line); }
+    h1 { margin: 0; font: 500 clamp(2.6rem, 7vw, 5.2rem)/1.03 Georgia, serif; }
+    header p { margin: 0.7rem 0 0; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; padding-block: 1.25rem 0.4rem; }
+    .search { flex: 1 1 17rem; display: grid; gap: 0.25rem; }
+    input, button {
+      min-height: 2.75rem;
+      border: 1px solid var(--line);
+      border-radius: 0.55rem;
+      padding: 0.55rem 0.85rem;
+      color: var(--ink);
+      background: var(--surface);
+      font: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    button[disabled] { cursor: default; opacity: 0.6; }
+    input::placeholder { color: var(--muted); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #results { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.9rem; }
+    #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+    article { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 0.9rem; overflow: hidden; background: var(--surface); }
+    .media {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 4 / 3;
+      min-width: 0;
+      position: relative;
+      color: var(--muted);
+      background: var(--page);
+    }
+    .media[data-tone="dark"] { background: #181d27; }
+    .media[data-tone="light"] { background: #fff; }
+    .media :is(img, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .details { display: flex; flex: 1; flex-direction: column; align-items: start; gap: 0.6rem; padding: 1rem; }
+    .heading h2 { margin: 0; font-size: 1.14rem; line-height: 1.25; }
+    .heading p, .details > p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+    .heading p { margin-top: 0.2rem; }
+    .status { padding: 0.18rem 0.55rem; border-radius: 0.35rem; color: var(--accent); background: var(--ready); font-size: 0.76rem; font-weight: 700; }
+    .status[data-pending] { color: var(--pending-ink); background: var(--pending); }
+    a { color: var(--accent); text-underline-offset: 0.2em; }
+    .links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.86rem; }
+    .approval { width: 100%; margin-top: auto; }
+    .approval[aria-pressed="true"] { color: var(--accent); background: var(--ready); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Galeria de exercícios</h1>
+    <p id="summary"></p>
+  </header>
+  <div class="toolbar">
+    <label class="search">Buscar exercício
+      <input id="search" type="search" placeholder="Nome em português ou inglês" autocomplete="off" aria-controls="cards">
+    </label>
+    <button id="motion" type="button" aria-controls="cards">Pausar animações</button>
+    <button id="theme" type="button" aria-pressed="false">Tema escuro</button>
+  </div>
+  <p id="results" role="status"></p>
+  <section id="cards" aria-label="Demonstrações dos exercícios"></section>
+  <noscript>Ative o JavaScript para ver a galeria.</noscript>
+</main>
+<template id="card">
+  <article>
+    <div class="media"><span>Sem GIF disponível</span></div>
+    <div class="details">
+      <div class="heading"><h2></h2><p lang="en"></p></div>
+      <span class="status"></span>
+      <p class="metrics"></p>
+      <p class="notes"></p>
+      <div class="links"><a class="source"></a><a class="license"></a></div>
+      <p class="credit"></p>
+      <button class="approval" type="button" aria-pressed="false">Aprovar</button>
+    </div>
+  </article>
+</template>
+<script id="exercise-data" type="application/json">
+[
+  {
+    "id": "reverse-lunge",
+    "name": "Afundo reverso",
+    "nameEn": "Bodyweight Reverse Lunge",
+    "image": "/assets/exercises/reverse-lunge.gif",
+    "source": "DVIDS",
+    "sourceUrl": "https://www.dvidshub.net/video/551833/stationary-reverse-lunge",
+    "license": "Domínio público nos EUA · DVIDS",
+    "attribution": "Capt. Matthew Holfinger, U.S. Marine Corps, via DVIDS. Trecho convertido para GIF sem áudio e redimensionado. The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.",
+    "primaryMuscles": [
+      "Quadríceps",
+      "Glúteo máximo"
+    ],
+    "secondaryMuscles": [
+      "Isquiotibiais",
+      "Adutores",
+      "Abdominais"
+    ],
+    "equipment": [],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://www.dvidshub.net/about/copyright",
+    "notes": "Filmagem de uma repetição sem carga, com passo para trás e retorno à posição inicial.",
+    "width": 736,
+    "height": 414,
+    "bytes": 1204533,
+    "frames": 33,
+    "background": "light"
+  },
+  {
+    "id": "bulgarian-split-squat",
+    "name": "Agachamento búlgaro",
+    "nameEn": "Bodyweight Bulgarian Split Squat",
+    "image": null,
+    "source": "Exercise Animatic",
+    "sourceUrl": "https://www.exerciseanimatic.com/product-page/bulgarian-split-squat-left-bodyweight-side-view",
+    "license": "Licença comercial mediante aquisição",
+    "attribution": "",
+    "primaryMuscles": [
+      "Quadríceps",
+      "Glúteo máximo"
+    ],
+    "secondaryMuscles": [
+      "Adutores",
+      "Isquiotibiais",
+      "Abdominais"
+    ],
+    "equipment": [
+      "Banco ou caixa"
+    ],
+    "isIsometric": false,
+    "validated": false,
+    "licenseUrl": "https://www.exerciseanimatic.com/license",
+    "notes": "Alternativa 3D sem carga, com vista lateral e músculos destacados. Para incluir o arquivo, é preciso adquirir uma licença que cubra a distribuição pretendida."
+  },
+  {
+    "id": "bodyweight-squat",
+    "name": "Agachamento livre",
+    "nameEn": "Bodyweight Squat",
+    "image": "/assets/exercises/bodyweight-squat.gif",
+    "source": "Wikimedia Commons",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bodyweight_Squats.gif",
+    "license": "CC BY-SA 4.0",
+    "attribution": "“Bodyweight Squats.gif”, Danielflefil, via Wikimedia Commons. GIF redimensionado, com menos quadros e cores. Derivado sob CC BY-SA 4.0.",
+    "primaryMuscles": [
+      "Quadríceps",
+      "Glúteo máximo"
+    ],
+    "secondaryMuscles": [
+      "Adutor magno",
+      "Isquiotibiais",
+      "Eretores da espinha"
+    ],
+    "equipment": [],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "notes": "Filmagem lateral de uma repetição completa sem carga.",
+    "width": 400,
+    "height": 400,
+    "bytes": 1062988,
+    "frames": 27,
+    "background": "light"
+  },
+  {
+    "id": "pull-up",
+    "name": "Barra fixa",
+    "nameEn": "Pull-up",
+    "image": "/assets/exercises/pull-up.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=pull-up",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Latíssimo do dorso"
+    ],
+    "secondaryMuscles": [
+      "Bíceps braquial",
+      "Braquial",
+      "Trapézio inferior"
+    ],
+    "equipment": [
+      "Barra fixa"
+    ],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Ilustração esquemática da subida e descida na barra.",
+    "width": 320,
+    "height": 320,
+    "bytes": 163358,
+    "frames": 70,
+    "background": "dark"
+  },
+  {
+    "id": "hollow-body-hold",
+    "name": "Canoinha",
+    "nameEn": "Hollow Body Hold",
+    "image": "/assets/exercises/hollow-body-hold.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=hollow-hold",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Reto abdominal",
+      "Oblíquos"
+    ],
+    "secondaryMuscles": [
+      "Flexores do quadril",
+      "Transverso do abdome"
+    ],
+    "equipment": [],
+    "isIsometric": true,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Posição isométrica com pernas estendidas e braços junto às orelhas.",
+    "width": 320,
+    "height": 320,
+    "bytes": 63736,
+    "frames": 80,
+    "background": "dark"
+  },
+  {
+    "id": "standing-calf-raise",
+    "name": "Elevação de panturrilha em pé",
+    "nameEn": "Standing Calf Raise",
+    "image": "/assets/exercises/standing-calf-raise.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=chair-heel-raise",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Gastrocnêmio",
+      "Sóleo"
+    ],
+    "secondaryMuscles": [
+      "Estabilizadores do tornozelo"
+    ],
+    "equipment": [
+      "Cadeira para equilíbrio"
+    ],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Elevação com os dois pés, em solo plano, com apoio leve em cadeira para equilíbrio.",
+    "width": 320,
+    "height": 320,
+    "bytes": 98486,
+    "frames": 80,
+    "background": "dark"
+  },
+  {
+    "id": "prone-w-raise",
+    "name": "Elevação dos braços em W de bruços",
+    "nameEn": "Prone W Raise",
+    "image": null,
+    "source": "U.S. Army Holistic Health and Fitness",
+    "sourceUrl": "https://www.youtube.com/watch?v=t4k4KfQYK84",
+    "license": "Permissão de download e redistribuição do vídeo não confirmada",
+    "attribution": "",
+    "primaryMuscles": [
+      "Trapézio médio e inferior",
+      "Romboides",
+      "Deltoide posterior"
+    ],
+    "secondaryMuscles": [
+      "Infraespinal",
+      "Redondo menor"
+    ],
+    "equipment": [],
+    "isIsometric": false,
+    "validated": false,
+    "licenseUrl": null,
+    "notes": "Vídeo oficial para avaliação da técnica. A entrega de um GIF depende de um original com download autorizado ou de uma gravação própria."
+  },
+  {
+    "id": "push-up",
+    "name": "Flexão no chão",
+    "nameEn": "Push-up",
+    "image": "/assets/exercises/push-up.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=push-up",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Peitoral maior",
+      "Tríceps braquial"
+    ],
+    "secondaryMuscles": [
+      "Deltoide anterior",
+      "Serrátil anterior",
+      "Abdominais"
+    ],
+    "equipment": [],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Ilustração esquemática da flexão com mãos e pés no chão.",
+    "width": 320,
+    "height": 320,
+    "bytes": 130365,
+    "frames": 60,
+    "background": "dark"
+  },
+  {
+    "id": "parallel-bar-dips",
+    "name": "Paralelas",
+    "nameEn": "Parallel Bar Dips",
+    "image": "/assets/exercises/parallel-bar-dips.gif",
+    "source": "SportsReflector",
+    "sourceUrl": "https://sportsreflector.com/animations/bw-dip",
+    "license": "CC BY 4.0",
+    "attribution": "“Dip” 3D Exercise Animation by SportsReflector. © 2026 SportsReflector Research (CC BY 4.0). Uma repetição convertida para GIF e redimensionada.",
+    "primaryMuscles": [
+      "Tríceps braquial",
+      "Peitoral maior"
+    ],
+    "secondaryMuscles": [
+      "Deltoide anterior"
+    ],
+    "equipment": [
+      "Barras paralelas"
+    ],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Animação anatômica 3D com músculos destacados e crédito original no rodapé.",
+    "width": 405,
+    "height": 720,
+    "bytes": 823689,
+    "frames": 40,
+    "background": "dark"
+  },
+  {
+    "id": "glute-bridge",
+    "name": "Ponte de glúteos",
+    "nameEn": "Glute Bridge",
+    "image": "/assets/exercises/glute-bridge.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=glute-bridge",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Glúteo máximo"
+    ],
+    "secondaryMuscles": [
+      "Isquiotibiais",
+      "Abdominais"
+    ],
+    "equipment": [],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Ilustração esquemática da subida e descida do quadril com os pés no chão.",
+    "width": 320,
+    "height": 320,
+    "bytes": 94589,
+    "frames": 65,
+    "background": "dark"
+  },
+  {
+    "id": "forearm-plank",
+    "name": "Prancha frontal",
+    "nameEn": "Forearm Plank",
+    "image": "/assets/exercises/forearm-plank.gif",
+    "source": "stickfit",
+    "sourceUrl": "https://hammaadworks.github.io/stickfit/play.html?move=fist-plank",
+    "license": "CC BY 4.0",
+    "attribution": "Animação stickfit por Hammaad (CC BY 4.0). GIF original.",
+    "primaryMuscles": [
+      "Reto abdominal",
+      "Transverso do abdome",
+      "Oblíquos"
+    ],
+    "secondaryMuscles": [
+      "Glúteos",
+      "Quadríceps",
+      "Serrátil anterior"
+    ],
+    "equipment": [],
+    "isIsometric": true,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "notes": "Posição isométrica com apoio nos antebraços e mãos fechadas.",
+    "width": 320,
+    "height": 320,
+    "bytes": 52030,
+    "frames": 80,
+    "background": "dark"
+  },
+  {
+    "id": "side-plank",
+    "name": "Prancha lateral",
+    "nameEn": "Side Plank",
+    "image": "/assets/exercises/side-plank.gif",
+    "source": "Open Exercise Illustrations",
+    "sourceUrl": "https://github.com/hitmanrepo/open-exercise-illustrations/blob/main/images/side-plank/hold.webp",
+    "license": "CC0 1.0",
+    "attribution": "Open Exercise Illustrations, CC0 1.0. Posição original convertida para GIF e redimensionada.",
+    "primaryMuscles": [
+      "Oblíquos",
+      "Quadrado lombar"
+    ],
+    "secondaryMuscles": [
+      "Glúteo médio",
+      "Serrátil anterior"
+    ],
+    "equipment": [],
+    "isIsometric": true,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "notes": "Ilustração 3D estática com um antebraço no chão e pernas estendidas.",
+    "width": 1004,
+    "height": 401,
+    "bytes": 161046,
+    "frames": 1,
+    "background": "dark"
+  },
+  {
+    "id": "inverted-row",
+    "name": "Remada invertida",
+    "nameEn": "Inverted Row",
+    "image": "/assets/exercises/inverted-row.gif",
+    "source": "Workout Guide",
+    "sourceUrl": "https://bryllim.github.io/workout-guide/exercises/inverted-row/",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Ilustrações de Bryl Lim (Workout Guide), com o primeiro quadro derivado de Everkinetic. Rasterização, troca de cores e montagem do ciclo sob CC BY-SA 4.0.",
+    "primaryMuscles": [
+      "Latíssimo do dorso",
+      "Romboides",
+      "Trapézio médio"
+    ],
+    "secondaryMuscles": [
+      "Bíceps braquial",
+      "Deltoide posterior",
+      "Abdominais"
+    ],
+    "equipment": [
+      "Barra baixa fixa"
+    ],
+    "isIsometric": false,
+    "validated": true,
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "notes": "Sequência de três poses distintas: braços estendidos, posição intermediária e peito junto à barra, com retorno em ordem inversa.",
+    "width": 512,
+    "height": 512,
+    "bytes": 77187,
+    "frames": 4,
+    "background": "light"
+  }
+]
+</script>
+<script>
+  const exercises = JSON.parse(document.querySelector('#exercise-data').textContent);
+  const cards = document.querySelector('#cards');
+  const template = document.querySelector('#card');
+  const search = document.querySelector('#search');
+  const results = document.querySelector('#results');
+  const theme = document.querySelector('#theme');
+  const motion = document.querySelector('#motion');
+  const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function readPreference(key) {
+    try { return localStorage.getItem('ritmo-exercises-' + key); } catch { return null; }
+  }
+
+  function savePreference(key, value) {
+    try { localStorage.setItem('ritmo-exercises-' + key, value); } catch { /* A sessão mantém o valor. */ }
+  }
+
+  function setTheme(dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.setAttribute('aria-pressed', String(dark));
+  }
+
+  const savedTheme = readPreference('theme');
+  setTheme(savedTheme ? savedTheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+  theme.addEventListener('click', () => {
+    setTheme(theme.getAttribute('aria-pressed') !== 'true');
+    savePreference('theme', document.documentElement.dataset.theme);
+  });
+
+  function updateMotion() {
+    motion.textContent = playing ? 'Pausar animações' : 'Reproduzir animações';
+    for (const media of cards.querySelectorAll('.media[data-animated]')) {
+      const img = media.querySelector('img');
+      const poster = media.querySelector('canvas');
+      if (!img.complete || !img.naturalWidth) continue;
+      if (!playing && !poster.width) {
+        poster.width = img.naturalWidth;
+        poster.height = img.naturalHeight;
+        poster.getContext('2d').drawImage(img, 0, 0);
+      }
+      img.hidden = !playing;
+      poster.hidden = playing;
+    }
+  }
+
+  motion.addEventListener('click', () => {
+    playing = !playing;
+    updateMotion();
+  });
+
+  function normalize(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  for (const exercise of exercises) {
+    const card = template.content.firstElementChild.cloneNode(true);
+    const media = card.querySelector('.media');
+    const missing = media.querySelector('span');
+    const status = card.querySelector('.status');
+    const source = card.querySelector('.source');
+    const license = card.querySelector('.license');
+    const approval = card.querySelector('.approval');
+    card.dataset.search = normalize(exercise.name + ' ' + exercise.nameEn);
+    card.querySelector('h2').textContent = exercise.name;
+    card.querySelector('[lang="en"]').textContent = exercise.nameEn;
+    status.textContent = exercise.validated ? 'Validado' : 'Pendente';
+    status.toggleAttribute('data-pending', !exercise.validated);
+    card.querySelector('.notes').textContent = exercise.notes;
+    card.querySelector('.credit').textContent = exercise.attribution;
+    card.querySelector('.credit').hidden = !exercise.attribution;
+    source.textContent = exercise.image ? 'Fonte · ' + exercise.source : 'Alternativa · ' + exercise.source;
+    source.href = exercise.sourceUrl;
+    license.textContent = exercise.license;
+    if (exercise.licenseUrl) license.href = exercise.licenseUrl;
+
+    function setApproval(approved) {
+      approval.setAttribute('aria-pressed', String(approved));
+      approval.textContent = approved ? 'Aprovado' : 'Aprovar';
+      approval.setAttribute('aria-label', approved ? 'Desfazer aprovação de ' + exercise.name : 'Aprovar ' + exercise.name);
+    }
+
+    approval.hidden = !exercise.validated;
+    setApproval(readPreference(exercise.id) === 'true');
+    approval.addEventListener('click', () => {
+      const approved = approval.getAttribute('aria-pressed') !== 'true';
+      setApproval(approved);
+      savePreference(exercise.id, String(approved));
+    });
+
+    if (exercise.image) {
+      const img = document.createElement('img');
+      const { width, height, bytes, frames } = exercise;
+      const animated = frames > 1;
+      media.dataset.tone = exercise.background;
+      media.toggleAttribute('data-animated', animated);
+      img.alt = 'Demonstração de ' + exercise.name;
+      img.width = width;
+      img.height = height;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      if (animated) {
+        const poster = document.createElement('canvas');
+        poster.width = 0;
+        poster.hidden = true;
+        poster.setAttribute('role', 'img');
+        poster.setAttribute('aria-label', img.alt);
+        media.append(poster);
+        img.addEventListener('load', updateMotion);
+      }
+      img.addEventListener('error', () => {
+        img.hidden = true;
+        missing.hidden = false;
+        missing.textContent = 'Falha ao carregar o GIF';
+        status.textContent = 'GIF indisponível';
+        status.setAttribute('data-pending', '');
+        approval.disabled = true;
+      });
+      img.src = '.' + exercise.image;
+      media.prepend(img);
+      missing.hidden = true;
+      const format = frames === 1 ? 'posição estática' : frames + ' quadros';
+      card.querySelector('.metrics').textContent = width + ' × ' + height + ' px · ' + number.format(bytes / 1024) + ' KiB · ' + format;
+    } else {
+      card.querySelector('.metrics').hidden = true;
+    }
+    cards.append(card);
+  }
+
+  function filterCards() {
+    const query = normalize(search.value);
+    let visible = 0;
+    for (const card of cards.children) {
+      card.hidden = !card.dataset.search.includes(query);
+      if (!card.hidden) visible++;
+    }
+    results.textContent = visible ? visible + ' de ' + exercises.length + ' exercícios' : 'Nenhum exercício encontrado';
+  }
+
+  const validated = exercises.filter(exercise => exercise.validated).length;
+  document.querySelector('#summary').textContent = validated + ' GIFs validados · ' + (exercises.length - validated) + ' pendentes. As aprovações ficam neste navegador.';
+  search.addEventListener('input', filterCards);
+  filterCards();
+  updateMotion();
+</script>
+</body>
+</html>

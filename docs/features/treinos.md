@@ -32,6 +32,27 @@ Em **Registrar execução**, abra cada exercício e adicione as séries realizad
 
 Os campos e operações estão no [contrato de biblioteca e musculação](../API.md#biblioteca-e-musculação).
 
+### Galeria de revisão dos exercícios
+
+Abra [a galeria](../../public/exercises-preview.html) diretamente no navegador ou acesse `/exercises-preview.html` com o Next.js em execução. Busque pelo nome em português ou inglês, alterne o tema e pause as animações se precisar observar as posições sem movimento. O botão **Aprovar** registra a decisão no navegador.
+
+O [catálogo de mídia](../../public/exercises.json) lista os 13 exercícios e aponta para os GIFs em `/assets/exercises/`. Um registro com `image: null` e `validated: false` documenta uma pendência e aponta para uma alternativa. Ao atualizar o catálogo, sincronize o bloco JSON embutido no HTML, usado também quando a página é aberta como arquivo local.
+
+Os 11 GIFs entregues somam 3.932.007 bytes. Dez têm múltiplos quadros em loop. A prancha lateral usa um quadro estático, conforme o critério para isometrias. A elevação de panturrilha usa uma cadeira para equilíbrio. A remada invertida mostra três poses em sequência e o retorno. O GIF de paralelas conserva o crédito sobreposto da fonte.
+
+| Fonte | Imagens e condições |
+| --- | --- |
+| [stickfit](https://github.com/hammaadworks/stickfit/blob/main/LICENSE-ANIMATIONS.md) | Barra fixa, canoinha, panturrilha, flexão, ponte e prancha frontal. CC BY 4.0 com crédito a Hammaad. |
+| [SportsReflector](https://sportsreflector.com/animations/bw-dip) | Paralelas. CC BY 4.0 com crédito e indicação de recorte e conversão para GIF. |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bodyweight_Squats.gif) | Agachamento livre de Danielflefil. O GIF otimizado mantém a CC BY-SA 4.0 e indica as alterações. |
+| [Workout Guide](https://bryllim.github.io/workout-guide/exercises/inverted-row/) | Remada invertida por Bryl Lim, com um quadro derivado de Everkinetic. O GIF montado mantém a CC BY-SA 4.0. |
+| [Open Exercise Illustrations](https://github.com/hitmanrepo/open-exercise-illustrations#license) | Prancha lateral, ilustração estática convertida para GIF sob CC0 1.0. |
+| [DVIDS](https://www.dvidshub.net/about/copyright) | Afundo reverso de Capt. Matthew Holfinger. Obra indicada como domínio público nos EUA, com crédito e aviso de ausência de endosso no catálogo e na galeria. |
+
+As pendências são **agachamento búlgaro sem carga**, com opção [3D sob licença comercial](https://www.exerciseanimatic.com/product-page/bulgarian-split-squat-left-bodyweight-side-view) ou uma [ilustração estática CC BY-SA 4.0](https://wger.de/en/exercise/988/view/base), e **elevação dos braços em W de bruços**, com [vídeo oficial de referência](https://www.youtube.com/watch?v=t4k4KfQYK84) e [fotos no manual oficial](https://www.moore.army.mil/tenant/wtc/content/pdf/FM%207-22.pdf#page=118). Para incluir esses movimentos em GIF com o ciclo completo, use um original com download e redistribuição autorizados ou faça uma gravação própria.
+
+Afundo reverso e agachamento livre são os arquivos mais pesados. Para uso móvel futuro, mantenha os GIFs como alternativa e teste MP4 em loop para as filmagens ou WebP animado para as ilustrações, preservando os créditos e as licenças. A galeria carrega imagens sob demanda.
+
 ## Fortalecimento para corrida
 
 Na **Biblioteca**, marque **Musculação** e **Fortalecimento para corrida** no mesmo exercício quando ele se aplicar às duas modalidades. Use os campos de categorias para registrar a região ou o tipo de estímulo. Crie uma **Ficha de fortalecimento** ou escolha os exercícios diretamente em **Novo fortalecimento**.

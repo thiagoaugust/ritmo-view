@@ -7,10 +7,13 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "../agenda.mjs";
 import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
 import type { ProjectMilestone } from "../project-progress";
+import { AppearanceControls } from "./appearance-controls";
 import { Habits } from "./habits";
+import { Icon, type IconName } from "./ui-icon";
 import { Modal } from "./modal";
 import { ProjectProgress } from "./project-progress";
 import { supabase } from "./supabase";
+import { ActionMenu, Loading, ProgressBar } from "./ui";
 import { AgendaTrainings } from "./treinos/training-schedule";
 
 type Task = {
@@ -71,8 +74,8 @@ type Milestone = { id: string; title: string; occurred_on: string; sentiment: "g
 type MilestoneDetail = Milestone & { description: string | null; version: number };
 
 const maxMilestoneDescription = 4000;
-const effortLabels = ["E1 · 15 min", "E2 · 30 min", "E3 · 1 h", "E4 · 2 h",
-  "E5 · 3 h", "E6 · 4 h", "E7 · 6 h", "E8 · 8 h"];
+const effortMinutes = [15, 30, 60, 120, 180, 240, 360, 480];
+const effortLabels = effortMinutes.map((minutes, index) => `E${index + 1} · ${formatEffort(minutes)}`);
 const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
@@ -85,22 +88,28 @@ const milestonesPath = "/marcos-e-feitos";
 const trainingPath = "/treinos";
 const MilestonePeriod = createContext<{ start: string; end: string; today: string } | null>(null);
 const views = {
-  inbox: { label: "Entrada", icon: "▤" },
-  today: { label: "Hoje", icon: "◷" },
-  habits: { label: "Básico que funciona", icon: "▦" },
-  week: { label: "Semana", icon: "▥" },
-  month: { label: "Mês", icon: "▦" },
-  year: { label: "Ano", icon: "▧" },
-  projects: { label: "Projetos", icon: "▱" },
-  categories: { label: "Categorias", icon: "◇" },
-  reports: { label: "Relatórios", icon: "▩" },
-};
+  inbox: { label: "Entrada", icon: "inbox" },
+  today: { label: "Hoje", icon: "calendar" },
+  habits: { label: "Básico que funciona", icon: "habits" },
+  week: { label: "Semana", icon: "calendar" },
+  month: { label: "Mês", icon: "calendar" },
+  year: { label: "Ano", icon: "calendar" },
+  projects: { label: "Projetos", icon: "folder" },
+  categories: { label: "Categorias", icon: "tag" },
+  reports: { label: "Relatórios", icon: "chart" },
+} satisfies Record<string, { label: string; icon: IconName }>;
 type View = keyof typeof views;
 const mainViews = ["inbox", "today", "projects", "habits"] as const;
 const reportViews = ["week", "month", "year", "reports"] as const;
 const periodTotalLabels = { week: "Total da semana", month: "Total do mês", year: "Total do ano" };
 const projectStatuses = { not_started: "Não iniciado", in_progress: "Em andamento", completed: "Concluído", canceled: "Cancelado" };
 const milestoneSentiments = { good: "Bom", bad: "Ruim" };
+
+function formatEffort(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  const remainder = minutes % 60;
+  return `${Math.floor(minutes / 60)} h${remainder ? ` ${remainder} min` : ""}`;
+}
 
 function isActiveProject(project: Project) {
   return project.status === "not_started" || project.status === "in_progress";
@@ -111,7 +120,7 @@ function capitalizeTitle(title: string) {
 }
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true">✓</span>ritmo<span className="brand-dot">.</span></div>;
+  return <div className="brand"><span className="brand-mark"><Icon name="pulse" /></span><span className="brand-name">Ritmo</span></div>;
 }
 
 function Login() {
@@ -147,6 +156,7 @@ function Login() {
 
   return (
     <main className="login">
+      <div className="login-tools"><AppearanceControls /></div>
       <div className="login-card">
         <Brand />
         <h1>{register ? "Crie sua conta" : "Entre no Ritmo"}</h1>
@@ -315,9 +325,20 @@ function CompletionReport({ period, start, end, today, scores }: {
   const weekly = period === "week";
   const monthly = period === "month";
   const current = weekly ? today : today.slice(0, 7);
+  const buckets = monthly ? reportWeeks(start, end).map((week) => ({
+    label: `${shortDate.format(asDate(week.start))} a ${shortDate.format(asDate(week.end))}`,
+    short: shortDate.format(asDate(week.start)).slice(0, 5),
+    totals: scoreTotals(scores.filter((score) => score.day >= week.start && score.day <= week.end)),
+    current: false,
+  })) : (weekly ? reportDays(start, end) : reportMonths(start.slice(0, 4), today)).map((date) => ({
+    label: weekly ? weekDay.format(asDate(date)) : monthName.format(asDate(date + "-01")),
+    short: weekly ? date.slice(8) : date.slice(5),
+    totals: scoreTotals(scores.filter((score) => score.day.startsWith(date))),
+    current: date === current,
+  }));
+  const tallest = Math.max(...buckets.map(({ totals }) => totals.halfPoints));
 
-  function row(label: string, events: PeriodScore[], variant?: "total" | "current") {
-    const { halfPoints, completed, priorities } = scoreTotals(events);
+  function row(label: string, { halfPoints, completed, priorities }: ReturnType<typeof scoreTotals>, variant?: "total" | "current") {
     return <tr key={label} className={variant && `completion-${variant}`}>
       <th scope="row" aria-current={variant === "current" ? "date" : undefined}>{label}</th>
       <td>{points.format(halfPoints / 2)}</td><td>{completed}</td>
@@ -325,9 +346,20 @@ function CompletionReport({ period, start, end, today, scores }: {
     </tr>;
   }
 
-  return <div className="completion-report" role="region" aria-label={weekly ? "Resumo semanal" : monthly ? "Resumo mensal" : "Resumo anual"} tabIndex={0}>
+  return <>
+    {tallest > 0 && <figure className="period-chart" aria-hidden="true">
+      <figcaption>Evolução dos pontos</figcaption>
+      <div className="chart-bars">
+        {[...buckets].reverse().map(({ label, short, totals, current }) => <div className="chart-column" key={label}>
+          <div className="chart-track"><span className="chart-fill" data-current={current}
+            style={{ height: `${totals.halfPoints / tallest * 100}%` }} /></div>
+          <span>{short}</span>
+        </div>)}
+      </div>
+    </figure>}
+    <div className="completion-report" role="region" aria-label={weekly ? "Resumo semanal" : monthly ? "Resumo mensal" : "Resumo anual"} tabIndex={0}>
     <table className="priority-counts completion-counts">
-      <caption className="sr-only">Pontos e tarefas concluídas por {weekly ? "dia" : monthly ? "semana de segunda a domingo no mês" : "mês"}</caption>
+      <caption className="sr-only">Evolução dos pontos e tarefas concluídas por {weekly ? "dia" : monthly ? "semana de segunda a domingo no mês" : "mês"}</caption>
       <thead><tr>
         <th scope="col">{weekly ? "Dia" : monthly ? "Semana" : "Mês"}</th><th scope="col">Pontos</th><th scope="col">Concluídas</th>
         {[0, 1, 2, 3, 4].map((priority) => <th scope="col" key={priority}>
@@ -335,16 +367,12 @@ function CompletionReport({ period, start, end, today, scores }: {
         </th>)}
       </tr></thead>
       <tbody>
-        {row(periodTotalLabels[period], scores, "total")}
-        {monthly ? reportWeeks(start, end).map((week) => row(
-          `${shortDate.format(asDate(week.start))} a ${shortDate.format(asDate(week.end))}`,
-          scores.filter((score) => score.day >= week.start && score.day <= week.end)))
-          : (weekly ? reportDays(start, end) : reportMonths(start.slice(0, 4), today)).map((date) => row(
-            weekly ? weekDay.format(asDate(date)) : monthName.format(asDate(date + "-01")),
-            scores.filter((score) => score.day.startsWith(date)), date === current ? "current" : undefined))}
+        {row(periodTotalLabels[period], scoreTotals(scores), "total")}
+        {buckets.map(({ label, totals, current }) => row(label, totals, current ? "current" : undefined))}
       </tbody>
     </table>
-  </div>;
+    </div>
+  </>;
 }
 
 function PeriodTotals({ halfPoints, completed }: { halfPoints: number; completed: number }) {
@@ -368,24 +396,23 @@ function PeriodSummary({ period, start, end, snapshot, cache, storageKey }: {
 
   useEffect(() => {
     const cached = cache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now() && cached.revision === revision) {
-      setResult(cached.scores);
-      return;
-    }
-
+    const validCache = cached && cached.expiresAt > Date.now() && cached.revision === revision;
     const controller = new AbortController();
-    void readPeriodScores(start, end, controller.signal).then((scores) => {
+    const reading = validCache ? Promise.resolve(cached.scores) : readPeriodScores(start, end, controller.signal);
+    void reading.then((scores) => {
       if (controller.signal.aborted) return;
 
-      const now = Date.now();
-      for (const [key, entry] of cache) {
-        if (entry.expiresAt <= now) cache.delete(key);
-      }
-      cache.set(cacheKey, { scores, revision, expiresAt: now + periodCacheLifetime });
-      try {
-        window.sessionStorage.setItem(storageKey, JSON.stringify([...cache]));
-      } catch {
-        // The in-memory cache is still available if browser storage fails.
+      if (!validCache) {
+        const now = Date.now();
+        for (const [key, entry] of cache) {
+          if (entry.expiresAt <= now) cache.delete(key);
+        }
+        cache.set(cacheKey, { scores, revision, expiresAt: now + periodCacheLifetime });
+        try {
+          window.sessionStorage.setItem(storageKey, JSON.stringify([...cache]));
+        } catch {
+          // The in-memory cache is still available if browser storage fails.
+        }
       }
       setResult(scores);
     }).catch(() => {
@@ -452,11 +479,23 @@ function CategoryReport({ snapshot, openProject, confirmDelete, busy }: {
   const archivedProjectIds = new Set(snapshot.projects.filter((project) => project.archived_at).map((project) => project.id));
   const archivedTaskIds = new Set(result.filter((task) => task.project_id && archivedProjectIds.has(task.project_id)).map((task) => task.id));
   const projectCount = groups.reduce((total, group) => total + group.projects.length, 0);
+  const effortByCategory = groups.map((group) => ({
+    ...group,
+    minutes: group.tasks.reduce((total, task) => total + (effortMinutes[(task.effortLevel ?? 0) - 1] ?? 0), 0),
+  })).filter(({ minutes }) => minutes > 0).sort((a, b) => b.minutes - a.minutes);
+  const totalEffort = effortByCategory.reduce((sum, { minutes }) => sum + minutes, 0);
   return <>
     <div className="period-totals">
       <p><strong>{points.format(result.length)}</strong> {result.length === 1 ? "tarefa concluída" : "tarefas concluídas"}</p>
       <p><strong>{points.format(projectCount)}</strong> {projectCount === 1 ? "projeto concluído" : "projetos concluídos"}</p>
     </div>
+    {totalEffort > 0 && <section className="category-effort" aria-labelledby="category-effort-heading">
+      <h2 id="category-effort-heading">Esforço estimado das tarefas concluídas</h2>
+      <ul>{effortByCategory.map(({ id, name, minutes }) => <li key={id ?? "uncategorized"}>
+        <div><span>{name}</span><strong>{formatEffort(minutes)}</strong></div>
+        <ProgressBar value={minutes} total={totalEffort} label={`Participação de ${name} no total estimado`} />
+      </li>)}</ul>
+    </section>}
     {groups.length === 0 ? <p className="empty">Nenhuma tarefa ou projeto concluído.</p> :
       <div className="category-report">
         {groups.map((group) => <details className="category-report-group" key={group.id ?? "uncategorized"}>
@@ -760,6 +799,12 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const [periodCache, setPeriodCache] = useState(() => restorePeriodCache(periodCacheKey));
   const [activeView, setView] = useState<View>("today");
   const view = milestones ? "milestones" : activeView;
+  const pageLabel = training ? "Treinos" : view === "milestones" ? "Marcos e feitos" : views[view].label;
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavigation, setMobileNavigation] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const mobileMenu = useRef<HTMLButtonElement>(null);
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [agendaDate, setAgendaDate] = useState<string | null>(null);
   const [milestoneDate, setMilestoneDate] = useState<string | null>(null);
@@ -812,7 +857,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     document.addEventListener("visibilitychange", onVisible);
     const timer = window.setInterval(onVisible, snapshotRefreshInterval);
     return () => {
-      ++request.current;
+      request.current += 1;
       window.clearInterval(timer);
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
@@ -944,7 +989,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const annual = view === "year";
   const taskView = !training && !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
   const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
-  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel);
+  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel && !focusTaskId);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
 
   async function addTask(event: FormEvent<HTMLFormElement>, milestoneId?: string) {
@@ -977,11 +1022,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       <input ref={milestone ? undefined : quickTaskInput} name="title"
         aria-label={milestone ? `Título da nova tarefa em ${milestone.title}` : "Título da nova tarefa"}
         aria-keyshortcuts={milestone ? undefined : "Alt+Enter"}
-        placeholder={milestone ? "Adicionar tarefa ao marco" : "Digite uma tarefa e pressione Enter"}
-        autoFocus={!milestone} autoComplete="off" enterKeyHint="send"
+        placeholder={milestone ? "Adicionar tarefa ao marco" : "O que você precisa fazer?"}
+        autoComplete="off" enterKeyHint="send"
         maxLength={160} pattern={".*\\S.*"} required readOnly={busy} />
       <TaskEffortSelect disabled={busy} />
-      {milestone && <button className="secondary" disabled={busy}>Adicionar tarefa</button>}
+      <button className="secondary" disabled={busy}><Icon name="plus" /> Adicionar{milestone && " tarefa"}</button>
     </form>;
   }
 
@@ -997,7 +1042,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || event.key !== "Enter" ||
-        !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector("dialog[open]")) return;
 
       event.preventDefault();
       if (quickAdd) quickTaskInput.current?.focus();
@@ -1009,12 +1054,18 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   }, [canCreate, openEditor, quickAdd]);
 
   function navigate(next: View) {
+    closeNavigation();
     setView(next);
     setAgendaDate(null);
     setProjectId(null);
     setProjectCelebrations([]);
     setError("");
     if (milestones || training) router.push("/");
+  }
+  function closeNavigation() {
+    if (!mobileNavigation) return;
+    setMobileNavigation(false);
+    main.current?.focus({ preventScroll: true });
   }
   function openProject(id: string) { navigate("projects"); setProjectId(id); }
   function openNewProject(categoryId?: string) {
@@ -1058,6 +1109,12 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const tomorrowTasks = ordered.filter((task) => task.scheduled_on === tomorrow);
   const scores = data?.scores ?? [];
   const total = points.format(scores.reduce((sum, score) => sum + score.half_points, 0) / 2);
+  const completedScores = scores.filter((score) => score.kind === "completed");
+  const completedByTask = new Map(completedScores.map((score) => [score.task_id, score.half_points]));
+  const completedOnPlan = completedScores.filter((score) => !score.early).length;
+  const estimatedMinutes = todayTasks.reduce((sum, task) => sum + (effortMinutes[(task.effort_level ?? 0) - 1] ?? 0), 0);
+  const nextTask = todayTasks[0];
+  const focusedTask = todayTasks.find((task) => task.id === focusTaskId);
   const period = milestones ? "year" : view === "week" || view === "month" || view === "year" ? view : null;
   const date = milestones ? milestoneDate : agendaDate;
   const setPeriodDate = milestones ? setMilestoneDate : setAgendaDate;
@@ -1069,6 +1126,37 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const defaultDate = panel === "date" ? selectedDate : editor?.mode === "new" && view !== "inbox"
     ? (range && range.start > today ? range.start : today) : "";
 
+  async function completeTask(task: Task) {
+    if (await mutate({ action: "complete", task_id: task.id, expected_version: task.version })) {
+      setFocusTaskId(null);
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function openFocus(task: Task) {
+    setError("");
+    setFocusTaskId(task.id);
+  }
+
+  function taskDetails(task: Task, showDate = false) {
+    const project = task.project_id ? projectsById.get(task.project_id) : undefined;
+    const category = categoryNames.get(project?.category_id ?? task.category_id ?? "");
+    const earned = completedByTask.get(task.id);
+    return <div className="task-details">
+      {task.scheduled_time && <span><Icon name="clock" /> <time>{task.scheduled_time.slice(0, 5)}</time></span>}
+      {showDate && task.scheduled_on && <time dateTime={task.scheduled_on}>{shortDate.format(asDate(task.scheduled_on))}</time>}
+      {category && <span>{category}</span>}
+      {task.priority !== null && <span className={`priority priority-${task.priority}`} aria-label={`Prioridade ${task.priority}`}>P{task.priority}</span>}
+      {task.effort_level != null && <span>{effortLabels[task.effort_level - 1]}</span>}
+      {earned !== undefined && <span className="earned-points">+{points.format(earned / 2)} {earned === 2 ? "ponto" : "pontos"}</span>}
+      {task.priority === 0 && <span>Reagendada</span>}
+      {project && !selectedProject && <span>{project.title}</span>}
+      {task.status !== "open" && <span>{task.status === "completed" ? "Concluída" : "Cancelada"}</span>}
+    </div>;
+  }
+
   function tasks(items: Task[]) {
     return <ul className="tasks">{items.map((task) => {
       const date = task.scheduled_on;
@@ -1078,88 +1166,111 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       const project = task.project_id ? projectsById.get(task.project_id) : undefined;
       const canChange = !project?.archived_at;
       const canComplete = canChange && open && (date === today || date === tomorrow);
-      const categoryId = project?.category_id ?? task.category_id;
       return (
-        <li key={task.id} className={task.priority === 0 ? "task p0" : "task"}>
-          {canComplete && <button className="check" type="button" disabled={busy} aria-label={"Concluir " + task.title} onClick={() => void mutate({
-            action: "complete", task_id: task.id, expected_version: task.version,
-          })}>✓</button>}
+        <li key={task.id} className="task task-item" data-task-status={task.status}>
+          {canComplete ? <button className="check" type="button" disabled={busy} aria-label={"Concluir " + task.title}
+            onClick={() => void completeTask(task)}><span><Icon name="check" /></span></button>
+            : !open && <span className="task-status-icon"><Icon name={task.status === "completed" ? "check" : "close"} /></span>}
           <div className="task-main">
-            <span>{task.title}</span>
-            <div className="task-details">
-              {task.priority !== null && <span className={"priority priority-" + task.priority}>P{task.priority}</span>}
-              {task.effort_level != null && <span>{effortLabels[task.effort_level - 1]}</span>}
-              {date && (overdue || selectedProject) && <time dateTime={date}>{shortDate.format(asDate(date))}</time>}
-              {task.scheduled_time && <span>{task.scheduled_time.slice(0, 5)}</span>}
-              {task.priority === 0 && <span>Reagendada</span>}
-              {project && !selectedProject && <span>{project.title}</span>}
-              {categoryId && <span>{categoryNames.get(categoryId)}</span>}
-              {!open && <span>{task.status === "completed" ? "Concluída" : "Cancelada"}</span>}
-            </div>
+            <span className="task-title">{task.title}</span>
+            {taskDetails(task, overdue || Boolean(selectedProject))}
           </div>
-          {canChange && open && <div className="task-actions">
-            {!task.project_id && categories.length > 0 && <button type="button" className="text-button" disabled={busy}
-              aria-label={"Categoria de " + task.title} onClick={() => openEditor({ mode: "categorize", task })}>Categoria</button>}
-            <button className="text-button" disabled={busy} aria-label={action + " " + task.title}
-              onClick={() => openEditor({ mode: overdue ? "reschedule" : "edit", task })}>
-              {action}
-            </button>
-            {quickProjectId && task.project_id === quickProjectId && openProjectMilestones.length > 0 &&
-              <button type="button" className="text-button" disabled={busy} aria-label={`Mover ${task.title}`}
-                onClick={() => { setError(""); setTaskToMove(task); }}>Mover para</button>}
-            <button type="button" className="icon-button danger" disabled={busy} title="Cancelar tarefa"
-              aria-label={"Cancelar tarefa: " + task.title} onClick={() => { setError(""); setCancel(task); }}>×</button>
-          </div>}
-          {canChange && task.status === "completed" && <button type="button" className="text-button danger" disabled={busy}
-            aria-label={"Excluir tarefa concluída: " + task.title} onClick={() => confirmCompletedTaskDeletion(task)}>Excluir</button>}
+          {canChange && task.status !== "canceled" && <ActionMenu label={`Ações de ${task.title}`} disabled={busy}>
+            {open ? <>
+              <button type="button" disabled={busy} onClick={() => openEditor({ mode: overdue ? "reschedule" : "edit", task })}>{action}</button>
+              {view === "today" && date === today && <button type="button" disabled={busy} onClick={() => openFocus(task)}>Entrar no foco</button>}
+              {!task.project_id && categories.length > 0 && <button type="button" disabled={busy}
+                onClick={() => openEditor({ mode: "categorize", task })}>Alterar categoria</button>}
+              {quickProjectId && task.project_id === quickProjectId && openProjectMilestones.length > 0 &&
+                <button type="button" disabled={busy} onClick={() => { setError(""); setTaskToMove(task); }}>Mover para</button>}
+              <button type="button" className="danger" disabled={busy} onClick={() => { setError(""); setCancel(task); }}>Cancelar tarefa</button>
+            </> : <button type="button" className="danger" disabled={busy} onClick={() => confirmCompletedTaskDeletion(task)}>Excluir tarefa concluída</button>}
+          </ActionMenu>}
         </li>
       );
     })}</ul>;
   }
 
-  function section(title: string, items: Task[], empty?: string, style?: "late") {
-    return <section key={title} className={style === "late" ? "section section-late" : "section"} aria-label={title}>
+  function section(title: string, items: Task[], empty?: string) {
+    return <section key={title} className="section" aria-label={title}>
       <div className="section-heading"><h2>{title}</h2><span className="count">{items.length}</span></div>
       {items.length ? tasks(items) : empty && <p className="empty">{empty}</p>}
     </section>;
   }
 
+  function taskDisclosure(title: string, items: Task[], empty?: string, late = false) {
+    return <details className={`task-disclosure${late ? " section-late" : ""}`}>
+      <summary><h2>{title}</h2><span className="count">{items.length}</span><Icon name="chevron" /></summary>
+      {items.length ? tasks(items) : empty && <p className="empty">{empty}</p>}
+    </details>;
+  }
+
   function navButton(name: View) {
-    return <button key={name} aria-current={!training && view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
-      <span className="nav-icon" aria-hidden="true">{views[name].icon}</span> {views[name].label}
+    return <button key={name} title={views[name].label}
+      aria-current={!training && view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
+      <Icon name={views[name].icon} /><span className="nav-label">{views[name].label}</span>
       {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
     </button>;
   }
 
   return (
-    <div className="workspace">
-      <aside>
-        <Brand />
-        <nav aria-label="Principal">
+    <div className="workspace" data-sidebar-collapsed={sidebarCollapsed} data-mobile-nav={mobileNavigation}>
+      <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
+      <aside className="sidebar" onKeyDown={(event) => {
+        if (event.key !== "Escape" || !mobileNavigation) return;
+        setMobileNavigation(false);
+        mobileMenu.current?.focus();
+      }}>
+        <div className="sidebar-heading">
+          <Brand />
+          <button className="icon-button sidebar-toggle" type="button" aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
+            title={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
+            <Icon name="sidebar" />
+          </button>
+          <button ref={mobileMenu} className="icon-button mobile-toggle" type="button" aria-label="Menu principal" aria-expanded={mobileNavigation}
+            aria-controls="workspace-navigation" onClick={() => setMobileNavigation(!mobileNavigation)}>
+            <Icon name={mobileNavigation ? "close" : "menu"} />
+          </button>
+        </div>
+        <nav id="workspace-navigation" aria-label="Principal">
           {mainViews.map(navButton)}
-          <Link href={trainingPath} aria-current={training ? "page" : undefined} aria-disabled={busy || undefined}
-            onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
-            <span className="nav-icon" aria-hidden="true">↗</span> Treinos
+          <Link href={trainingPath} title="Treinos" aria-current={training ? "page" : undefined} aria-disabled={busy || undefined}
+            onNavigate={(event) => { if (busy) event.preventDefault(); else { closeNavigation(); setProjectCelebrations([]); } }}>
+            <Icon name="training" /><span className="nav-label">Treinos</span>
           </Link>
-          <Link href={milestonesPath} aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
-            onNavigate={(event) => { if (busy) event.preventDefault(); else setProjectCelebrations([]); }}>
-            <span className="nav-icon" aria-hidden="true">✦</span> Marcos e Feitos
+          <Link href={milestonesPath} title="Marcos e feitos" aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
+            onNavigate={(event) => { if (busy) event.preventDefault(); else { closeNavigation(); setProjectCelebrations([]); } }}>
+            <Icon name="flag" /><span className="nav-label">Marcos e feitos</span>
           </Link>
           {navButton("categories")}
-          <details className="nav-reports">
-            <summary>
-              <span className="nav-icon" aria-hidden="true">{views.reports.icon}</span> {views.reports.label}
-              <span className="nav-chevron" aria-hidden="true" />
+          <details className="nav-reports" open={!training && !milestones && reportViews.some((name) => name === view) ? true : undefined}>
+            <summary title="Períodos e relatórios" onClick={(event) => {
+              if (!sidebarCollapsed || !window.matchMedia("(min-width: 721px)").matches) return;
+              event.preventDefault();
+              setSidebarCollapsed(false);
+              event.currentTarget.closest("details")!.open = true;
+            }}>
+              <Icon name="chart" /><span className="nav-label">Planejamento</span><Icon name="chevron" />
             </summary>
             <div className="nav-submenu">{reportViews.map(navButton)}</div>
           </details>
         </nav>
-        <div className="account"><span title={email}>{email}</span><button className="text-button" onClick={() => void signOut()}>Sair</button></div>
+        <div className="account"><span title={email}>{email}</span>
+          <button className="text-button" type="button" aria-label="Sair da conta" title="Sair da conta" onClick={() => void signOut()}>
+            <Icon name="logout" /><span className="nav-label">Sair</span>
+          </button>
+        </div>
       </aside>
-      {training ? <main className="dashboard">
+      <div className="workspace-body">
+        <header className="workspace-bar">
+          <div className="workspace-location"><span>Meu espaço</span><span aria-hidden="true">/</span><strong>{pageLabel}</strong></div>
+          <AppearanceControls />
+        </header>
+      {training ? <main ref={main} id="main-content" tabIndex={-1} className="dashboard dashboard-wide">
         {error && <p className="error" role="alert">{error}</p>}
         {children}
-      </main> : <main className={view === "projects" && !selectedProject ? "dashboard dashboard-projects" : "dashboard"}>
+      </main> : <main ref={main} id="main-content" tabIndex={-1}
+        className={view === "today" || view === "projects" && !selectedProject ? "dashboard dashboard-wide" : "dashboard"}>
         <header className="page-heading">
           <div>
             <h1 aria-live={annual ? "polite" : undefined}>{view === "milestones" ? "Marcos e feitos" :
@@ -1173,10 +1284,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             </p>}
           </div>
           {data && taskView && !annual && <div className="page-actions">
-            <button className="secondary" disabled={busy} onClick={() => { setError(""); setPanel("import"); }}>Importar JSON</button>
-            {!quickAdd && <button className="primary" disabled={busy} aria-keyshortcuts="Alt+Enter" title="Alt + Enter" onClick={() => openEditor({ mode: "new" })}>
-              <span aria-hidden="true">＋</span> Nova tarefa <kbd aria-hidden="true">Alt + Enter</kbd>
-            </button>}
+            <button className="secondary" disabled={busy} onClick={() => { setError(""); setPanel("import"); }}><Icon name="upload" /> Importar JSON</button>
+            <button className="primary" disabled={busy} aria-keyshortcuts="Alt+Enter" title="Alt + Enter" onClick={() => {
+              if (quickAdd) quickTaskInput.current?.focus();
+              else openEditor({ mode: "new" });
+            }}><Icon name="plus" /> Nova tarefa</button>
           </div>}
           {data && view === "categories" && <button className="primary" disabled={busy} onClick={() => { setError(""); setPanel("category"); }}>Nova categoria</button>}
           {data && view === "projects" && <div className="page-actions">
@@ -1201,28 +1313,49 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           {milestones ? "Não foi possível carregar os dados da página." : "Não foi possível atualizar as tarefas."}{" "}
           <button className="text-button" onClick={() => void refresh()}>Tentar novamente</button>
         </div>}
-        {error && !editor && !taskToMove && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && !catalogPanel &&
+        {error && !editor && !taskToMove && !cancel && !deleteCompletedTask && !deleteCategory && !confirmingProject && panel !== "import" && !catalogPanel && !focusTaskId &&
           <p className="error" role="alert">{error}</p>}
         <p className={notice?.visible ? "notice" : "sr-only"} role="status">{notice?.text}</p>
-        {!data && !loadError && <p role="status">{milestones ? "Carregando marcos e feitos…" : "Carregando suas tarefas…"}</p>}
-        {data && quickAdd && !selectedProject && quickTaskForm()}
+        {!data && !loadError && <Loading>{milestones ? "Carregando marcos e feitos…" : "Carregando suas tarefas…"}</Loading>}
+        {data && quickAdd && !selectedProject && view !== "today" && quickTaskForm()}
         {data && view === "inbox" && section("Sem data", inbox, "Sua Entrada está vazia.")}
-        {data && view === "today" && <>
-          <div className="day-tools">
-            <button className="score-card" onClick={() => setPanel("score")}>
-              <span className="score-symbol" aria-hidden="true">✦</span>
-              <span><strong>{total}</strong> {total === "1" ? "ponto hoje" : "pontos hoje"}</span>
-              <span className="score-link">Resumo do dia <span aria-hidden="true">↗</span></span>
-            </button>
-            <button className="secondary" onClick={() => { setSelectedDate(tomorrow || today); setPanel("date"); }}>Consultar data</button>
+        {data && view === "today" && <div className="day-layout">
+          <section className="next-task" aria-labelledby="next-task-heading">
+            <div className="next-task-heading"><span className="next-task-symbol"><Icon name="target" /></span><h2 id="next-task-heading">Próxima tarefa</h2></div>
+            {nextTask ? <>
+              <p className="next-task-title">{nextTask.title}</p>
+              {taskDetails(nextTask)}
+              <button className="secondary" disabled={busy} onClick={() => openFocus(nextTask)}>Entrar no foco <Icon name="arrow" /></button>
+            </> : <p className="next-task-title">Nenhuma tarefa pendente para hoje</p>}
+          </section>
+          <section className="day-overview" aria-labelledby="day-overview-heading">
+            <div className="section-heading overview-heading"><h2 id="day-overview-heading">Visão do dia</h2>
+              <button className="text-button" onClick={() => setPanel("score")}>Ver resumo <Icon name="arrow" /></button>
+            </div>
+            <dl className="day-metrics">
+              <div><dt>Pontos</dt><dd>{total}</dd></div>
+              <div><dt>Concluídas</dt><dd>{completedScores.length}</dd></div>
+              <div><dt title="Soma das tarefas de hoje com estimativa">Esforço restante</dt>
+                <dd>{estimatedMinutes ? formatEffort(estimatedMinutes) : todayTasks.length ? "—" : "0 min"}</dd></div>
+            </dl>
+            <div className="day-progress">
+              <span>{completedOnPlan} de {completedOnPlan + todayTasks.length} no plano de hoje</span>
+              <ProgressBar value={completedOnPlan} total={completedOnPlan + todayTasks.length} label="Tarefas concluídas no plano de hoje" />
+            </div>
+          </section>
+          <div className="day-queue">
+            {section("Tarefas de hoje", todayTasks, "As tarefas agendadas para hoje aparecem aqui.")}
+            {quickTaskForm()}
+            {late.length > 0 && taskDisclosure("Atrasadas", late, undefined, true)}
+            {taskDisclosure("Amanhã", tomorrowTasks, "Nenhuma tarefa agendada para amanhã.")}
+            {inbox.length > 0 && taskDisclosure("Entrada", inbox)}
           </div>
-          {late.length > 0 && section("Atrasadas", late, undefined, "late")}
-          {todayTasks.length > 0 && section("Tarefas de hoje", todayTasks)}
-          <AgendaTrainings key={today} day={today} />
-          <Habits client={supabase!} calendar={data} onOpenDashboard={() => navigate("habits")} />
-          {inbox.length > 0 && section("Entrada", inbox)}
-          {section("Amanhã", tomorrowTasks, "Nenhuma tarefa agendada para amanhã.")}
-        </>}
+          <div className="day-support">
+            <AgendaTrainings key={today} day={today} />
+            <Habits client={supabase!} calendar={data} onOpenDashboard={() => navigate("habits")} />
+            <button className="secondary" onClick={() => { setSelectedDate(tomorrow || today); setPanel("date"); }}><Icon name="calendar" /> Consultar data</button>
+          </div>
+        </div>}
         {data && view === "habits" && <Habits client={supabase!} calendar={data} dashboard />}
         {data && view === "categories" && (categories.length > 0 ? <ul className="tasks">
           {categories.map((category) => <li key={category.id} className="task">
@@ -1302,6 +1435,15 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             snapshot={data} cache={periodCache} storageKey={periodCacheKey} />}
         </>}
       </main>}
+      </div>
+      {focusTaskId && <Modal title="Modo foco" busy={busy} close={() => { setError(""); setFocusTaskId(null); }}>
+        {focusedTask ? <div className="focus-task">
+          <p className="next-task-title">{focusedTask.title}</p>
+          {taskDetails(focusedTask)}
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy} onClick={() => void completeTask(focusedTask)}><Icon name="check" /> Concluir tarefa</button>
+        </div> : <p className="empty">Esta tarefa já foi concluída ou deixou o plano de hoje.</p>}
+      </Modal>}
       {editor && <TaskEditor editor={editor} categories={categories} today={today} defaultDate={defaultDate}
         busy={busy} error={error} close={() => { setEditor(null); setError(""); }} save={mutate} />}
       {catalogPanel && <CatalogEditor kind={catalogPanel} categories={categories} defaultCategoryId={defaultProjectCategoryId} busy={busy} error={error}
@@ -1381,7 +1523,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       </Modal>}
       {panel === "import" && <Modal title="Importar tarefas" close={closeModal} busy={busy}>
         <form onSubmit={importTasks}>
-          <p>Escolha um JSON com a lista <code>tasks</code>. Para atividades já feitas, use <code>status: "completed"</code> e a data da conclusão em <code>scheduled_on</code> (AAAA-MM-DD). Tarefas abertas sem data vão para a Entrada.</p>
+          <p>Escolha um JSON com a lista <code>tasks</code>. Para atividades já feitas, use <code>status: &quot;completed&quot;</code> e a data da conclusão em <code>scheduled_on</code> (AAAA-MM-DD). Tarefas abertas sem data vão para a Entrada.</p>
           <label>Arquivo JSON<input name="tasks" type="file" accept=".json,application/json" required disabled={busy} onChange={() => setError("")} /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="dialog-actions">
@@ -1419,7 +1561,7 @@ export default function Ritmo({ children }: { children: ReactNode }) {
     });
     return () => subscription?.data.subscription.unsubscribe();
   }, []);
-  if (!ready) return <main className="login"><p role="status">Carregando…</p></main>;
+  if (!ready) return <main className="login"><Loading>Carregando…</Loading></main>;
   if (!session) return <Login />;
   return <Workspace key={session.user.id} userId={session.user.id} email={session.user.email ?? ""}>{children}</Workspace>;
 }

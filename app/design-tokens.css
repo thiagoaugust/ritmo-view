@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light dark;
+  --color-background: light-dark(#f8f9fb, #101114);
+  --color-surface: light-dark(#ffffff, #191b20);
+  --color-surface-elevated: light-dark(#ffffff, #22252b);
+  --color-sidebar: light-dark(#f1f3f6, #14161a);
+  --color-hover: light-dark(#edf0f5, #292c33);
+  --color-text: light-dark(#18181b, #f4f4f5);
+  --color-secondary: light-dark(#52525b, #b4b8c2);
+  --color-muted: light-dark(#596579, #969ba6);
+  --color-border: light-dark(#e4e7ec, #30343c);
+  --color-control-border: light-dark(#7c8494, #747c8d);
+  --color-primary: light-dark(#4f46e5, #a5b4fc);
+  --color-primary-hover: light-dark(#4338ca, #c7d2fe);
+  --color-on-primary: light-dark(#ffffff, #171536);
+  --color-primary-soft: light-dark(#efeeff, #232541);
+  --color-success: light-dark(#137637, #4ade80);
+  --color-success-soft: light-dark(#e6f5eb, #183629);
+  --color-warning: light-dark(#89530b, #fbbf24);
+  --color-warning-soft: light-dark(#fbf1dc, #372d1c);
+  --color-danger: light-dark(#bc2537, #f87171);
+  --color-danger-soft: light-dark(#fae9eb, #3c242a);
+  --color-on-danger: light-dark(#ffffff, #2b1117);
+  --color-info: light-dark(#225e84, #8fcbf5);
+  --color-info-soft: light-dark(#e8f3fb, #20313f);
+  --color-neutral-soft: light-dark(#eef0f4, #2b2f39);
+  --color-backdrop: light-dark(#171b35a0, #08090cbd);
+  --font-family: var(--font-geist), "Segoe UI", system-ui, sans-serif;
+  --font-caption: max(12px, .8125rem);
+  --font-small: .875rem;
+  --font-control: .9375rem;
+  --font-body: 1rem;
+  --font-section: 1.25rem;
+  --font-page: 1.5rem;
+  --font-title: 1.75rem;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-small: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --shadow-panel: 0 1px 2px light-dark(#17223d0a, #00000022);
+  --shadow-overlay: 0 12px 36px light-dark(#17223d26, #00000060);
+  --transition: 180ms ease;
+  --layer-sidebar: 1;
+  --layer-celebration: 2;
+  --layer-skip-link: 3;
+  --sidebar-width: 252px;
+  --sidebar-collapsed: 68px;
+  --header-height: 60px;
+  --field-height: 44px;
+  --small-control-height: 32px;
+  --large-control-height: 48px;
+  --check-size: 20px;
+  --icon-size: 20px;
+  --control-height: 40px;
+  --nav-height: 44px;
+  --task-row-height: 54px;
+  --row-padding: 8px;
+  --panel-padding: 20px;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-font-size="small"] { font-size: 90%; }
+:root[data-font-size="large"] { font-size: 112.5%; }
+:root[data-font-size="extraLarge"] { font-size: 125%; }
+:root[data-density="compact"] { --control-height: 36px; --nav-height: 40px; --task-row-height: 48px; --row-padding: 4px; --panel-padding: 16px; }
+:root[data-density="spacious"] { --control-height: 48px; --nav-height: 52px; --task-row-height: 64px; --row-padding: 12px; --panel-padding: 24px; }
