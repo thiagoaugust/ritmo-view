@@ -11,6 +11,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 - Prescrição de corrida com tipos e blocos ordenados, resultados parciais por bloco e repetição e referência à versão prescrita.
 - Biblioteca de exercícios, fichas versionadas de musculação e histórico por exercício com séries de aquecimento e trabalho vinculadas à prescrição usada.
 - Fortalecimento para corrida com catálogo compartilhado, fichas versionadas, prescrição específica e séries por lado no histórico do exercício.
+- Avaliações com recuperação diária, entrevistas versionadas, decisões vinculadas a ajustes de treino e consulta consolidada de contexto esportivo por intervalo.
 - Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
 
 ## Histórico

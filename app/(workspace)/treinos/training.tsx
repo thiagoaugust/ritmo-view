@@ -5,6 +5,7 @@ import { agendaRange, asDate, firstDate, lastDate, reportDays, shiftDate } from 
 import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { availabilityFor, calendarConflicts, modalities, type CalendarSession, type Modality } from "./training-calendar";
+import { TrainingAssessments } from "./training-assessments";
 import { useTrainingWrite } from "./training-fields";
 import { TrainingLibrary } from "./training-library";
 import { TrainingPlanning, type TrainingPlan } from "./training-planning";
@@ -97,7 +98,7 @@ function TrainingList({ sessions, open, plan }: { sessions: Summary[]; open: (id
 }
 
 export function Training() {
-  const [area, setArea] = useState<"overview" | "calendar" | "profile" | "planning" | "library">("overview");
+  const [area, setArea] = useState<"overview" | "calendar" | "profile" | "planning" | "library" | "assessments">("overview");
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState<string | null>(null);
   const [modality, setModality] = useState<Modality | "">("");
@@ -227,6 +228,8 @@ export function Training() {
           onClick={() => setArea("planning")}>Planejamento</button>
         <button className={area === "library" ? "primary" : "secondary"} aria-pressed={area === "library"}
           onClick={() => setArea("library")}>Biblioteca</button>
+        <button className={area === "assessments" ? "primary" : "secondary"} aria-pressed={area === "assessments"}
+          onClick={() => setArea("assessments")}>Avaliações</button>
       </div>
       {scheduleVisible && <label>Modalidade<select value={modality} onChange={(event) => setModality(event.target.value as Modality | "")}>
         <option value="">Todas as modalidades</option>
@@ -235,6 +238,8 @@ export function Training() {
     </div>
     {area === "profile" && <TrainingProfile today={today} revision={revision} refresh={refresh} />}
     {area === "library" && <TrainingLibrary revision={revision} refresh={refresh} />}
+    {(area === "overview" || area === "assessments") &&
+      <TrainingAssessments today={today} showHistory={area === "assessments"} revision={revision} refresh={refresh} />}
     {planVisible && planFailed && <div className="load-error" role="alert">Não foi possível atualizar o planejamento.{" "}
       <button className="text-button" onClick={refresh}>Tentar novamente</button>
     </div>}
