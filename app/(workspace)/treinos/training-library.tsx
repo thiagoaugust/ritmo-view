@@ -5,14 +5,14 @@ import { supabase } from "../supabase";
 import { modalities } from "./training-calendar";
 import { readTrainingFields, TrainingField, useTrainingWrite } from "./training-fields";
 import {
-  exerciseFields, readStrengthItems, strengthPrescriptionColumns, StrengthFacts, StrengthItemFields,
+  exerciseFields, readStrengthItems, strengtheningCategories, strengthPrescriptionColumns, strengthSideLabel, StrengthFacts, StrengthItemFields,
   StrengthPrescriptionDetail, StrengthSetDetail, useStrengthCatalog,
-  type Exercise, type StrengthItem, type StrengthPrescription, type StrengthSet, type StrengthTemplate,
+  type Exercise, type StrengthItem, type StrengthModality, type StrengthPrescription, type StrengthSet, type StrengthTemplate,
 } from "./training-strength";
 
 type Editor =
   | { kind: "exercise"; id: string; exercise?: Exercise }
-  | { kind: "template"; id: string; template?: StrengthTemplate };
+  | { kind: "template"; id: string; modality: StrengthModality; template?: StrengthTemplate };
 type Selection = (Editor | { kind: "history"; exercise: Exercise }) & { trigger: HTMLButtonElement };
 
 export function TrainingLibrary({ revision, refresh }: { revision: number; refresh: () => void }) {
@@ -40,8 +40,11 @@ export function TrainingLibrary({ revision, refresh }: { revision: number; refre
         </button>
         {catalog.exercises.length ? catalog.exercises.map((exercise) => <details key={exercise.id}>
           <summary>{exercise.name}</summary>
-          <p>{exercise.modalities.map((mode) => modalities[mode as keyof typeof modalities]).join(" · ")}</p>
+          <p>{exercise.modalities.map((mode) => modalities[mode]).join(" · ")}</p>
           <StrengthFacts values={exercise} fields={exerciseFields.filter(({ name }) => name !== "name" && name !== "media_url")} />
+          {exercise.strengthening_categories?.length > 0 && <p>
+            {strengtheningCategories.filter(([id]) => exercise.strengthening_categories.includes(id)).map(([, label]) => label).join(" · ")}
+          </p>}
           {exercise.media_url && <p><a href={exercise.media_url} target="_blank" rel="noreferrer">Abrir mídia</a></p>}
           <div className="page-actions">
             <button className="secondary" disabled={failed} onClick={(event) =>
@@ -51,14 +54,24 @@ export function TrainingLibrary({ revision, refresh }: { revision: number; refre
           </div>
         </details>) : <p className="empty">Nenhum exercício cadastrado.</p>}
       </section>
-      <section className="section" aria-label="Fichas de musculação">
-        <h2 className="section-heading">Fichas de musculação</h2>
-        <button className="primary" disabled={failed}
-          onClick={(event) => setSelection({ kind: "template", id: crypto.randomUUID(), trigger: event.currentTarget })}>Nova ficha</button>
+      <section className="section" aria-label="Fichas de treino">
+        <h2 className="section-heading">Fichas de treino</h2>
+        <div className="page-actions">
+          <button className="primary" disabled={failed} onClick={(event) => setSelection({
+            kind: "template", id: crypto.randomUUID(), modality: "strength", trigger: event.currentTarget,
+          })}>Nova ficha de musculação</button>
+          <button className="primary" disabled={failed} onClick={(event) => setSelection({
+            kind: "template", id: crypto.randomUUID(), modality: "running_strength", trigger: event.currentTarget,
+          })}>Nova ficha de fortalecimento</button>
+        </div>
         {catalog.templates.length ? <ul className="tasks">{catalog.templates.map((template) => <li className="task" key={template.id}>
-          <div className="task-main">{template.name}<div className="task-details"><span>Versão {template.version}</span></div></div>
+          <div className="task-main">{template.name}<div className="task-details">
+            <span>{modalities[template.modality]}</span><span>Versão {template.version}</span>
+          </div></div>
           <button className="text-button" disabled={failed} aria-label={"Editar ficha " + template.name}
-            onClick={(event) => setSelection({ kind: "template", id: template.id, template, trigger: event.currentTarget })}>Editar ficha</button>
+            onClick={(event) => setSelection({
+              kind: "template", id: template.id, modality: template.modality, template, trigger: event.currentTarget,
+            })}>Editar ficha</button>
         </li>)}</ul> : <p className="empty">Nenhuma ficha cadastrada.</p>}
       </section>
       {selection?.kind === "history" && <Modal title={"Histórico de " + selection.exercise.name} close={close}>
@@ -117,12 +130,12 @@ function CatalogForm({ editor, exercises, cancel, saved, setBusy }: {
         const selected = form.getAll("modalities");
         if (!selected.length) throw new Error("Selecione pelo menos uma modalidade.");
         if (values.media_url && !/^https?:\/\//.test(String(values.media_url))) throw new Error("Use um link http ou https.");
-        data = { ...values, modalities: selected };
+        data = { ...values, modalities: selected, strengthening_categories: form.getAll("strengthening_categories") };
       } else {
         if (!items) return;
-        const values = readStrengthItems(form);
+        const values = readStrengthItems(form, editor.modality);
         if (!values.length) throw new Error("Adicione pelo menos um exercício à ficha.");
-        data = { name: String(form.get("name")).trim(), items: values };
+        data = { name: String(form.get("name")).trim(), modality: editor.modality, items: values };
       }
     } catch (failure) {
       setError((failure as Error).message);
@@ -140,8 +153,15 @@ function CatalogForm({ editor, exercises, cancel, saved, setBusy }: {
         {exerciseFields.map((field) => <TrainingField key={field.name} field={field} value={exercise?.[field.name]} />)}
         <fieldset>
           <legend>Modalidades</legend>
-          {Object.entries(modalities).map(([id, label]) => <label key={id}>
-            <span><input type="checkbox" name="modalities" value={id} defaultChecked={exercise?.modalities.includes(id) ?? id === "strength"} /> {label}</span>
+          {(Object.keys(modalities) as (keyof typeof modalities)[]).map((id) => <label key={id}>
+            <span><input type="checkbox" name="modalities" value={id} defaultChecked={exercise?.modalities.includes(id) ?? id === "strength"} /> {modalities[id]}</span>
+          </label>)}
+        </fieldset>
+        <fieldset>
+          <legend>Categorias de fortalecimento</legend>
+          {strengtheningCategories.map(([id, label]) => <label key={id}>
+            <span><input type="checkbox" name="strengthening_categories" value={id}
+              defaultChecked={exercise?.strengthening_categories?.includes(id)} /> {label}</span>
           </label>)}
         </fieldset>
       </> : <>
@@ -149,7 +169,7 @@ function CatalogForm({ editor, exercises, cancel, saved, setBusy }: {
         {loadError && <p className="error" role="alert">Não foi possível carregar a ficha.{" "}
           <button className="text-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Tentar novamente</button></p>}
         {!items && !loadError && <p role="status">Carregando ficha…</p>}
-        {items && <StrengthItemFields exercises={exercises} initial={items} />}
+        {items && <StrengthItemFields exercises={exercises} initial={items} modality={editor.modality} />}
       </>}
     </fieldset>
     {(error || writer.error) && <p className="error" role="alert">{error || writer.error}</p>}
@@ -162,6 +182,7 @@ function CatalogForm({ editor, exercises, cancel, saved, setBusy }: {
 
 type HistoryRow = StrengthSet & {
   session_id: string; session_name: string; performed_on: string; prescription_version: number; prescription: StrengthItem;
+  modality: StrengthModality;
 };
 const shortDate = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" });
 
@@ -192,10 +213,14 @@ function StrengthHistory({ exercise, revision, refresh }: { exercise: Exercise; 
       <button className="text-button" onClick={refresh}>Tentar novamente</button></p>}
     {!rows && !failed && <p role="status">Carregando histórico…</p>}
     {rows?.length === 0 && <p className="empty">Nenhuma série encontrada.</p>}
-    {rows?.map((row) => <details key={[row.session_id, row.prescription.position, row.set_number].join("-")}>
-      <summary>{shortDate.format(asDate(row.performed_on))} · {row.session_name} · Exercício {row.prescription.position} · Série {row.set_number}</summary>
-      <StrengthSetDetail row={row} />
-      <StrengthPrescriptionDetail prescription={{ session_version: row.prescription_version, training_strength_items: [row.prescription] }} />
+    {rows?.map((row) => <details key={[row.session_id, row.prescription.position, row.set_number, row.side].join("-")}>
+      <summary>{[
+        shortDate.format(asDate(row.performed_on)), row.session_name, "Exercício " + row.prescription.position,
+        "Série " + row.set_number, strengthSideLabel(row.side),
+      ].filter(Boolean).join(" · ")}</summary>
+      <StrengthSetDetail row={row} modality={row.modality} />
+      <StrengthPrescriptionDetail modality={row.modality}
+        prescription={{ session_version: row.prescription_version, training_strength_items: [row.prescription] }} />
     </details>)}
     {(page > 0 || rows?.length === 50) && <div className="dialog-actions">
       <button className="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Anteriores</button>

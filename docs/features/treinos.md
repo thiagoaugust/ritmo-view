@@ -26,6 +26,14 @@ Em **Registrar execução**, abra cada exercício e adicione as séries realizad
 
 Os campos e operações estão no [contrato de biblioteca e musculação](../API.md#biblioteca-e-musculação).
 
+## Fortalecimento para corrida
+
+Na **Biblioteca**, marque **Musculação** e **Fortalecimento para corrida** no mesmo exercício quando ele se aplicar às duas modalidades. Use os campos de categorias para registrar a região ou o tipo de estímulo. Crie uma **Ficha de fortalecimento** ou escolha os exercícios diretamente em **Novo fortalecimento**.
+
+Na prescrição, informe os parâmetros do exercício, como objetivo funcional, região corporal, duração, tempo de isometria, resistência, lateralidade e dificuldade. Use o filtro **Fortalecimento para corrida** na Visão geral ou no Calendário para abrir o treino.
+
+Ao registrar a execução, use o mesmo número de série com **Esquerdo** e **Direito** para guardar resultados separados. Preencha a duração, a isometria, a resistência e os contatos pliométricos quando houver dados. O **Histórico de séries** reúne as duas modalidades e mostra a versão da prescrição usada em cada treino. Os campos e códigos estão no [contrato de fortalecimento](../API.md#fortalecimento-para-corrida).
+
 ## Perfil, planejamento e disponibilidade
 
 - Em **Perfil esportivo**, salve uma nova versão com a data de vigência. Consulte uma versão anterior pelo número, ou abra o perfil vigente. Para editar, parta da versão mais recente. Os campos registram dados pessoais e parâmetros de corrida, musculação e fortalecimento. Os grupos Recordes, Zonas e Cargas de referência aceitam linhas estruturadas. Pace usa segundos por quilômetro.
@@ -59,4 +67,4 @@ Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. P
 
 ## Verificação
 
-`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica a precedência das exceções e os conflitos do calendário. Os testes de banco usam dados fictícios e cobrem prescrição, execução parcial de corrida e musculação, versões do perfil e da ficha, vínculos, isolamento, reenvio, reversão e rollback. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).
+`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica a precedência das exceções e os conflitos do calendário. Os testes de banco usam dados fictícios e cobrem as três modalidades, incluindo resultados por lado, versões do perfil e da ficha, vínculos, isolamento, reenvio, reversão e rollback. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).

@@ -54,6 +54,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000002_ritmo_training_planning.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000003_ritmo_running.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000004_ritmo_strength.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000005_ritmo_running_strength.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -1126,6 +1127,77 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await db.exec("set role anon");
     await assert.rejects(history(), { code: "42501" });
     await db.exec("set role authenticated");
+    await actAs(owner);
+  });
+
+  await t.test("compartilha o exercício entre modalidades e preserva resultados e prescrição por lado", async () => {
+    const exercise = randomUUID();
+    const template = randomUUID();
+    const strengthening = randomUUID();
+    const strength = randomUUID();
+    const save = (kind, id, version, data) => db.query(
+      "select public.ritmo_save_strength_catalog($1, $2, $3, $4, 'codex', $5)",
+      [kind, id, version, randomUUID(), data],
+    );
+    const train = (action, id, version, data, operation = randomUUID()) => db.query(
+      "select public.ritmo_training($1, $2, $3, 'interface', $4, $5) as result",
+      [action, id, operation, version, data],
+    );
+    const history = async () => (await db.query("select * from public.ritmo_strength_history($1)", [exercise])).rows;
+    const modalities = ["strength", "running_strength"];
+    const categories = ["calves", "soleus", "unilateral_stability", "isometrics", "plyometrics"];
+    const exerciseData = { name: "Exercício fictício", modalities, strengthening_categories: categories };
+    await assert.rejects(save("exercise", exercise, 0, { ...exerciseData, strengthening_categories: ["inexistente"] }), { code: "23514" });
+    await save("exercise", exercise, 0, exerciseData);
+
+    const sharedItem = { exercise_id: exercise, set_count: 2, reps_min: 8, reps_max: 10, rest_seconds: 60 };
+    const strengtheningItem = { ...sharedItem, functional_goal: "Estabilidade", body_region: "Tornozelo",
+      laterality: "per_side", duration_seconds: 40, isometric_seconds: 20, difficulty: 6, technique: "Controle",
+      load_mode: "band", load_amount: 2, load_unit: "level" };
+    const sheet = { name: "Ficha fictícia", modality: "running_strength", items: [strengtheningItem] };
+    await save("template", template, 0, sheet);
+    const scheduled = { name: "Treino fictício", scheduled_on: today };
+    const fromTemplate = { ...scheduled, modality: "running_strength", strength_template: { id: template, version: 1 } };
+    await assert.rejects(train("create", strength, null, { ...fromTemplate, modality: "strength" }), { code: "22023" });
+    await assert.rejects(train("create", strengthening, null, { ...scheduled, modality: "running_strength",
+      strength_items: [{ ...strengtheningItem, laterality: "invalid" }] }), { code: "23514" });
+    await train("create", strengthening, null, fromTemplate);
+    await train("create", strength, null, { ...scheduled, modality: "strength", strength_items: [sharedItem] });
+    await assert.rejects(train("edit", strengthening, 1, { modality: "strength" }), { code: "22023" });
+    await save("template", template, 1, { ...sheet, items: [{ ...strengtheningItem, isometric_seconds: 30 }] });
+    await save("exercise", exercise, 1, { name: "Nome revisado", modalities });
+    assert.deepEqual((await db.query("select id, strengthening_categories from public.training_exercises where id = $1",
+      [exercise])).rows, [{ id: exercise, strengthening_categories: categories }]);
+
+    const baseSet = { position: 1, set_number: 1, kind: "work", completed: true };
+    const left = { ...baseSet, side: "left", duration_seconds: 32, isometric_seconds: 18, plyometric_contacts: 0,
+      load_mode: "band", load_amount: 1, load_unit: "level" };
+    const right = { ...baseSet, side: "right", isometric_seconds: 23, plyometric_contacts: 9,
+      load_mode: "band", load_amount: 3, load_unit: "level" };
+    const execution = { status: "partially_completed", performed_on: today };
+    await assert.rejects(train("record_execution", strength, 1, { ...execution, strength_sets: [left] }), { code: "22023" });
+    await train("record_execution", strength, 1, { ...execution, strength_sets: [baseSet] });
+    const data = { ...execution, strength_sets: [left, right] };
+    const operation = randomUUID();
+    assert.equal((await train("record_execution", strengthening, 1, data, operation)).rows[0].result.version, 2);
+    assert.equal((await train("record_execution", strengthening, 1, data, operation)).rows[0].result.version, 2);
+    for (const [invalid, code] of [[left, "23505"], [{ ...right, plyometric_contacts: -1 }, "23514"],
+      [{ ...right, isometric_seconds: "23" }, "22023"], [{ ...right, side: "invalid" }, "23514"]]) {
+      await assert.rejects(train("record_execution", strengthening, 2, { ...data, strength_sets: [left, invalid] }), { code });
+    }
+    await train("record_execution", strengthening, 2, execution);
+    const rows = await history();
+    assert.equal(rows.length, 3);
+    assert.equal(rows.find((row) => row.modality === "strength").side, "unspecified");
+    const split = rows.filter((row) => row.modality === "running_strength");
+    assert.deepEqual(split.map((row) => [row.side, row.duration_seconds, row.isometric_seconds, row.plyometric_contacts, Number(row.load_amount)]),
+      [["left", 32, 18, 0, 1], ["right", null, 23, 9, 3]]);
+    assert.ok(split.every((row) => row.prescription_version === 1 && row.prescription.exercise_name === exerciseData.name
+      && Object.entries(strengtheningItem).every(([key, value]) => row.prescription[key] === value)));
+    assert.deepEqual((await db.query("select template_id, template_version from public.training_strength_prescriptions where session_id = $1",
+      [strengthening])).rows, [{ template_id: template, template_version: 1 }]);
+    await actAs(other);
+    assert.deepEqual(await history(), []);
     await actAs(owner);
   });
 });

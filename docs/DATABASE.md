@@ -18,9 +18,9 @@ PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem 
 | `public.habit_day_ratings` | PK `(user_id, day)`. `rating` |
 | `public.training_sessions` | PK global `id`. Prescrição, modalidade, agenda, estado, origem e versão. Na corrida, `running_type` tem valores restritos e `running_blocks` guarda uma lista JSONB validada. `active_id` corresponde a `id` enquanto a sessão está visível |
 | `public.training_executions` | PK `(user_id, session_id)`. Data, hora, duração, PSE e notas realizadas. FK à sessão ativa da mesma conta. `running_results` usa JSONB validado e `running_prescription_version` referencia o evento da versão prescrita |
-| `public.training_exercises` e `public.training_strength_templates` | PK `(user_id, id)` e versão atual. Cada exercício guarda as modalidades do catálogo |
+| `public.training_exercises` e `public.training_strength_templates` | PK `(user_id, id)` e versão atual. Um exercício guarda as modalidades e categorias de fortalecimento. A ficha tem modalidade própria |
 | `public.training_strength_prescriptions` e `public.training_strength_items` | Revisões imutáveis da ficha ou da sessão. Cada item guarda a posição, o UUID do exercício, o nome na época da prescrição e os parâmetros tipados. `training_sessions.strength_prescription_id` aponta para a revisão vigente |
-| `public.training_strength_sets` | PK `(user_id, session_id, position, set_number)`. FK para a execução e o item daquela prescrição. Tipo, modo de carga, valor e unidade, repetições, RIR, intervalo, conclusão e notas |
+| `public.training_strength_sets` | PK `(user_id, session_id, position, set_number, side)`. FK para a execução e o item daquela prescrição. Séries de fortalecimento podem guardar lado, duração, isometria e contatos pliométricos, além dos campos comuns |
 | `ritmo_private.training_strength_catalog_events` | Operações versionadas da biblioteca e das fichas, com origem, data, motivo e valores anteriores restritos ao schema privado |
 | `ritmo_private.training_events` | PK `(user_id, operation_id)`. Alvo, origem, motivo, timestamp, versões, agenda anterior e posterior, operação desfeita, resumo de verificação do pedido e valores anteriores privados. FK à sessão da mesma conta |
 | `ritmo_private.training_profiles` | PK `(user_id, version)`. Vigência, origem e parâmetros esportivos tipados. Recordes, zonas e cargas usam JSONB validado. UUID da operação único por conta |
@@ -51,3 +51,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Perfil e planejamento de Treinos](../supabase/migrations/20261228000002_ritmo_training_planning.sql).
 - [Corrida estruturada](../supabase/migrations/20261228000003_ritmo_running.sql).
 - [Biblioteca e musculação](../supabase/migrations/20261228000004_ritmo_strength.sql).
+- [Fortalecimento para corrida](../supabase/migrations/20261228000005_ritmo_running_strength.sql).
