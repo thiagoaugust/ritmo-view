@@ -55,6 +55,8 @@ Em **Avaliações**, filtre o histórico por período e abra um registro para ed
 
 ## Terminal do Codex
 
+No checkout do Ritmo, use `$treinador-pessoal` para conduzir entrevistas, prescrever nas três modalidades e registrar decisões. O Codex lê as sessões e a recuperação pelo terminal, faz uma pergunta por vez e verifica o resultado após gravar na mesma conta usada pela interface. [Skill treinador-pessoal](../../.agents/skills/treinador-pessoal/SKILL.md).
+
 Use Node.js 22 e `scripts/ritmo.mjs` da skill `ritmo` instalada. Na configuração carregada pelo terminal e pelo frontend, aponte `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` para a mesma instalação. Use a mesma conta no navegador e em `RITMO_EMAIL` e `RITMO_PASSWORD`, em `RITMO_TEST_EMAIL` e `RITMO_TEST_PASSWORD` ou via `RITMO_ACCESS_TOKEN`. Os nomes abaixo são exemplos de arquivos.
 
 ```powershell
@@ -66,11 +68,15 @@ node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ri
 node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_save_training_profile "<perfil.json>"
 node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training_plan
 node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_save_training_plan "<planejamento.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_training_context "<intervalo.json>"
+node --env-file="<arquivo-de-ambiente>" "<skill-ritmo>/scripts/ritmo.mjs" rpc ritmo_save_training_assessment "<avaliacao.json>"
 ```
 
 Em `operacao.json`, informe os argumentos de [Treinos](../API.md#treinos) com `origin: "codex"`. A consulta do histórico recebe um objeto com `session_id`. Para desfazer, leia a versão vigente e informe `action: "undo"`, um novo `operation_id` e o `undo_operation_id` do evento elegível. Em falha de confirmação, mantenha os argumentos e o UUID para reenvio.
 
 Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. Para o histórico, informe `{"profile_version": 1}`. Para salvar o planejamento, use o retorno de `ritmo_training_plan` como base, preserve os UUIDs e envie as cinco coleções em `data`. Use `version` como `expected_version`. Os argumentos e as unidades estão no [contrato de perfil e planejamento](../API.md#perfil-e-planejamento).
+
+O script instalado precisa permitir `ritmo_training_context`, `ritmo_save_training_assessment`, `ritmo_strength_history` e `ritmo_save_strength_catalog`. Para conferência no terminal, permita somente `GET` em `training_exercises`, `training_strength_templates`, `training_strength_prescriptions`, `training_strength_items`, `training_strength_sets`, `training_recovery_current`, `training_recovery`, `training_interviews_current`, `training_interviews`, `training_interview_sessions`, `training_decisions` e `training_decision_changes`. Use a migração de 4A no ambiente configurado antes de operar avaliações. [Fluxo de registro, conflito e reversão](../../.agents/skills/treinador-pessoal/references/contrato-ritmo.md).
 
 ## Verificação
 
