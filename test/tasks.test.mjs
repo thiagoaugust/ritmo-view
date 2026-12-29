@@ -53,6 +53,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000001_ritmo_training.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000002_ritmo_training_planning.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000003_ritmo_running.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000004_ritmo_strength.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -1046,6 +1047,85 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await actAs(other);
     assert.deepEqual(await read(), []);
     await assert.rejects(train("record_execution", 5, execution));
+    await actAs(owner);
+  });
+
+  await t.test("reutiliza ficha sem alterar a prescrição histórica e registra séries com cargas distintas", async () => {
+    const exercise = randomUUID();
+    const template = randomUUID();
+    const session = randomUUID();
+    const save = async (kind, id, version, data, operation = randomUUID()) => (await db.query(
+      "select public.ritmo_save_strength_catalog($1, $2, $3, $4, 'codex', $5) as result",
+      [kind, id, version, operation, data],
+    )).rows[0].result;
+    const train = async (action, version, data, operation = randomUUID(), undo = null) => (await db.query(
+      "select public.ritmo_training($1, $2, $3, 'interface', $4, $5, null, $6) as result",
+      [action, session, operation, version, data, undo],
+    )).rows[0].result;
+    const history = async () => (await db.query("select * from public.ritmo_strength_history($1)", [exercise])).rows;
+    const exerciseData = { name: "Remada fictícia", modalities: ["strength", "running_strength"],
+      categories: "Puxada", muscle_groups: "Costas", equipment: "Polia", technique: "Controlar o retorno",
+      media_url: "https://example.com/remada", alternatives: "Remada sentada" };
+    const item = { exercise_id: exercise, primary_group: "Costas", secondary_groups: "Bíceps", set_count: 3,
+      reps_min: 8, reps_max: 10, load_mode: "machine", load_amount: 20, load_unit: "kg", rir: 1 };
+    const sheet = { name: "Ficha fictícia", items: [item] };
+    const planned = { modality: "strength", name: "Treino fictício", scheduled_on: today,
+      strength_template: { id: template, version: 1 } };
+    await assert.rejects(save("exercise", exercise, 0, { ...exerciseData, media_url: "javascript:alert(1)" }), { code: "23514" });
+    await save("exercise", exercise, 0, exerciseData);
+    const catalogOperation = randomUUID();
+    assert.equal((await save("template", template, 0, sheet, catalogOperation)).version, 1);
+    assert.equal((await save("template", template, 0, sheet, catalogOperation)).version, 1);
+    await assert.rejects(save("template", template, 1, { ...sheet, items: [{ ...item, exercise_id: randomUUID() }] }),
+      { code: "22023" });
+    assert.equal((await train("create", null, planned)).version, 1);
+    const edit = await train("edit", 1, { strength_items: [{ ...item, set_count: 2 }] });
+    await train("undo", 2, {}, randomUUID(), edit.operation_id);
+    await save("template", template, 1, { ...sheet, items: [{ ...item, load_amount: 25 }] });
+    await save("exercise", exercise, 1, { ...exerciseData, name: "Remada revisada" });
+    await assert.rejects(train("edit", 3, { strength_template: planned.strength_template }), { code: "PT409" });
+    const sets = [
+      { position: 1, set_number: 1, kind: "warmup", load_mode: "assistance", load_amount: 0, load_unit: "kg",
+        reps: 10, completed: true },
+      { position: 1, set_number: 2, kind: "work", load_mode: "band", load_amount: 2, load_unit: "level",
+        reps: 8, rir: 0, rest_seconds: 90, completed: false, notes: "Série fictícia" },
+      { position: 1, set_number: 3, kind: "work", load_mode: "bodyweight", reps: 0, completed: false },
+    ];
+    const data = { status: "partially_completed", performed_on: today, strength_sets: sets };
+    for (const invalid of [
+      { ...sets[0], position: 2 }, { ...sets[0], load_mode: "bodyweight" },
+      { ...sets[0], load_unit: "level", load_mode: "machine" },
+    ]) {
+      await assert.rejects(train("record_execution", 3, { ...data, strength_sets: [sets[0], invalid] }));
+      assert.deepEqual(await history(), []);
+    }
+    assert.equal((await db.query("select version from public.training_sessions where id = $1", [session])).rows[0].version, 3);
+    const operation = randomUUID();
+    assert.equal((await train("record_execution", 3, data, operation)).version, 4);
+    assert.equal((await train("record_execution", 3, data, operation)).version, 4);
+    await assert.rejects(train("record_execution", 3, { ...data, strength_sets: [] }, operation), { code: "22023" });
+    await train("record_execution", 4, { status: data.status, performed_on: today, notes: "Correção fictícia" });
+    const rows = await history();
+    assert.deepEqual(rows.map((row) => [row.set_number, row.kind, row.load_mode, Number(row.load_amount ?? NaN),
+      row.load_unit, row.reps, row.completed]), [
+      [1, "warmup", "assistance", 0, "kg", 10, true],
+      [2, "work", "band", 2, "level", 8, false],
+      [3, "work", "bodyweight", NaN, null, 0, false],
+    ]);
+    assert.ok(rows.every((row) => row.session_id === session && row.prescription_version === 1
+      && row.prescription.exercise_id === exercise && row.prescription.exercise_name === exerciseData.name
+      && row.prescription.load_mode === "machine" && row.prescription.load_amount === 20 && row.prescription.set_count === 3));
+    await assert.rejects(db.query("delete from public.training_strength_sets"), { code: "42501" });
+    await actAs(other);
+    assert.deepEqual(await history(), []);
+    for (const table of ["training_exercises", "training_strength_templates", "training_strength_prescriptions",
+      "training_strength_items", "training_strength_sets"]) {
+      assert.deepEqual((await db.query(`select * from public.${table}`)).rows, []);
+    }
+    await assert.rejects(save("template", randomUUID(), 0, sheet), { code: "22023" });
+    await db.exec("set role anon");
+    await assert.rejects(history(), { code: "42501" });
+    await db.exec("set role authenticated");
     await actAs(owner);
   });
 });

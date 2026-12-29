@@ -19,6 +19,8 @@
 - Reagendado vem de um evento de reagendamento que permanece válido. A operação conserva UUID e estado. A agenda original e a anterior ficam no histórico.
 - Desfazer é uma nova alteração e exige a versão atual e o último evento elegível da sessão. Uma execução registrada impede a reversão. Um vínculo dependente à sessão ativa impede desfazer sua criação. A reversão de criação retira a sessão da agenda e mantém o histórico acessível pelo UUID. O próprio evento de reversão encerra essa sequência de reversão.
 - A corrida tem blocos ordenados. Seus resultados podem incluir apenas parte dos blocos e das repetições prescritas. O banco confere as posições e registra a versão da sessão usada na primeira execução. Correções preservam essa versão e a prescrição. As métricas podem ser omitidas e o zero informado é preservado.
+- Na musculação, uma sessão recebe uma cópia da ficha e mantém os UUIDs dos exercícios originais. Revisões da ficha ou do catálogo convivem com a prescrição histórica. Corrigir a execução atualiza as séries sem mudar a prescrição correspondente.
+- O número da série é único dentro de cada posição de exercício da sessão. Aquecimento e trabalho são tipos de série. Peso corporal, assistência, pesos livres, máquina e resistência de elástico são modos de carga distintos.
 
 - O perfil vigente usa a maior data de início até o dia de São Paulo. Em caso de empate, vale a maior versão. Salvar um perfil cria uma versão completa e preserva as anteriores.
 - A exceção de disponibilidade substitui a regra semanal na sua data. O calendário indica indisponibilidade, excesso de sessões ou duração, treino fora da janela e sobreposição de horários conhecidos. Preferências de descanso e modalidade aparecem como contexto.

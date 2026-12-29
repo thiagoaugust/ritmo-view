@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
+import { firstDate, lastDate } from "../../agenda.mjs";
 import { supabase } from "../supabase";
 
 type Choice = [value: string | number, label: string];
 export type Field = {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "number" | "date" | "time" | "checkbox";
+  type?: "text" | "textarea" | "number" | "date" | "time" | "checkbox" | "url";
   choices?: Choice[];
   required?: boolean;
   min?: number | string;
@@ -14,6 +15,20 @@ export type Field = {
 };
 
 export type FieldValues = Record<string, string | number | boolean | null>;
+
+export const sessionFields = [
+  { name: "name", label: "Nome", max: 160, required: true },
+  { name: "planned_duration_minutes", label: "Duração prevista (min)", type: "number", min: 0, max: 10080 },
+  { name: "planned_pse", label: "PSE prevista", type: "number", min: 0, max: 10, step: "any" },
+  { name: "objective", label: "Objetivo", type: "textarea" },
+  { name: "instructions", label: "Orientações", type: "textarea" },
+  { name: "justification", label: "Justificativa", type: "textarea" },
+  { name: "notes", label: "Observações", type: "textarea" },
+] as const satisfies Field[];
+export const scheduleFields = [
+  { name: "scheduled_on", label: "Data planejada", type: "date", min: firstDate, max: lastDate, required: true },
+  { name: "scheduled_time", label: "Hora planejada", type: "time" },
+] as const satisfies Field[];
 
 export function TrainingField({ field, value }: { field: Field; value?: FieldValues[string] }) {
   const { name, label, type = "text", choices, required, min, max, step } = field;
@@ -27,7 +42,7 @@ export function TrainingField({ field, value }: { field: Field; value?: FieldVal
       type === "checkbox" ? <span><input name={name} type="checkbox" defaultChecked={value === true} /> {label}</span> :
         <input name={name} type={type} defaultValue={initial}
           min={min} max={max} step={type === "time" ? "1" : step} required={required}
-          maxLength={typeof max === "number" && type === "text" ? max : undefined} />}
+          maxLength={typeof max === "number" && (type === "text" || type === "url") ? max : undefined} />}
   </label>;
 }
 
@@ -41,10 +56,11 @@ export function readTrainingFields(form: FormData, fields: Field[], prefix = "")
 
 type TrainingWriteArgs =
   | { expected_version: number; data?: object; undo_operation_id?: string }
+  | { kind: "exercise" | "template"; item_id: string; expected_version: number; data: object }
   | { action: "create" | "edit" | "record_execution"; session_id: string; expected_version?: number; data: object };
 
 export function useTrainingWrite(
-  rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan" | "ritmo_training",
+  rpc: "ritmo_save_training_profile" | "ritmo_save_training_plan" | "ritmo_save_strength_catalog" | "ritmo_training",
   setModalBusy?: (busy: boolean) => void,
 ) {
   const pending = useRef<{ id: string; payload: string } | null>(null);

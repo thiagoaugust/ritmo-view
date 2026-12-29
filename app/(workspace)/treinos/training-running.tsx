@@ -1,6 +1,5 @@
 import { Fragment, useRef, useState, type FormEvent } from "react";
-import { firstDate, lastDate } from "../../agenda.mjs";
-import { readTrainingFields, TrainingField, useTrainingWrite, type Field, type FieldValues } from "./training-fields";
+import { readTrainingFields, scheduleFields, sessionFields, TrainingField, useTrainingWrite, type Field, type FieldValues } from "./training-fields";
 
 const runningTypes = {
   recovery: "Regenerativo", easy: "Rodagem leve", moderate: "Rodagem moderada",
@@ -44,19 +43,6 @@ const metricSpecs = [
   { name: "descent_m", label: "Perda de elevação (m)", max: 100000 },
 ] as const;
 const metricFields = metricSpecs.map((field) => ({ ...field, type: "number" as const, min: 0, step: "any" }));
-const sessionFields = [
-  { name: "name", label: "Nome", max: 160, required: true },
-  { name: "planned_duration_minutes", label: "Duração prevista (min)", type: "number", min: 0, max: 10080 },
-  { name: "planned_pse", label: "PSE prevista", type: "number", min: 0, max: 10, step: "any" },
-  { name: "objective", label: "Objetivo", type: "textarea" },
-  { name: "instructions", label: "Orientações", type: "textarea" },
-  { name: "justification", label: "Justificativa", type: "textarea" },
-  { name: "notes", label: "Observações", type: "textarea" },
-] as const satisfies Field[];
-const scheduleFields = [
-  { name: "scheduled_on", label: "Data planejada", type: "date", min: firstDate, max: lastDate, required: true },
-  { name: "scheduled_time", label: "Hora planejada", type: "time" },
-] as const satisfies Field[];
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 20 });
 
 export function RunningForm({ session, today, cancel, saved, setBusy }: {

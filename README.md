@@ -4,7 +4,7 @@
 
 Gerenciador pessoal de tarefas com Entrada, Hoje, Semana, Mês e Ano. Semana, Mês e Ano mostram pontos e tarefas concluídas por prioridade, com totais do período. O detalhamento é por dia na visão Semana, por semana de segunda a domingo na visão Mês e por mês na visão Ano.
 
-Em [Treinos](docs/features/treinos.md), consulte a agenda esportiva, prescreva corridas em blocos, registre execuções, mantenha o perfil esportivo e planeje disponibilidade, objetivos, provas e ciclos. O Codex pode consultar e gravar os mesmos dados pela skill `ritmo` com a mesma conta.
+Em [Treinos](docs/features/treinos.md), consulte a agenda esportiva, prescreva corridas e musculação, cadastre exercícios e fichas na biblioteca e registre as execuções. Use o perfil esportivo e o planejamento para organizar disponibilidade, objetivos, provas e ciclos.
 
 ## Esforço estimado
 

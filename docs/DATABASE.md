@@ -18,6 +18,10 @@ PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem 
 | `public.habit_day_ratings` | PK `(user_id, day)`. `rating` |
 | `public.training_sessions` | PK global `id`. Prescrição, modalidade, agenda, estado, origem e versão. Na corrida, `running_type` tem valores restritos e `running_blocks` guarda uma lista JSONB validada. `active_id` corresponde a `id` enquanto a sessão está visível |
 | `public.training_executions` | PK `(user_id, session_id)`. Data, hora, duração, PSE e notas realizadas. FK à sessão ativa da mesma conta. `running_results` usa JSONB validado e `running_prescription_version` referencia o evento da versão prescrita |
+| `public.training_exercises` e `public.training_strength_templates` | PK `(user_id, id)` e versão atual. Cada exercício guarda as modalidades do catálogo |
+| `public.training_strength_prescriptions` e `public.training_strength_items` | Revisões imutáveis da ficha ou da sessão. Cada item guarda a posição, o UUID do exercício, o nome na época da prescrição e os parâmetros tipados. `training_sessions.strength_prescription_id` aponta para a revisão vigente |
+| `public.training_strength_sets` | PK `(user_id, session_id, position, set_number)`. FK para a execução e o item daquela prescrição. Tipo, modo de carga, valor e unidade, repetições, RIR, intervalo, conclusão e notas |
+| `ritmo_private.training_strength_catalog_events` | Operações versionadas da biblioteca e das fichas, com origem, data, motivo e valores anteriores restritos ao schema privado |
 | `ritmo_private.training_events` | PK `(user_id, operation_id)`. Alvo, origem, motivo, timestamp, versões, agenda anterior e posterior, operação desfeita, resumo de verificação do pedido e valores anteriores privados. FK à sessão da mesma conta |
 | `ritmo_private.training_profiles` | PK `(user_id, version)`. Vigência, origem e parâmetros esportivos tipados. Recordes, zonas e cargas usam JSONB validado. UUID da operação único por conta |
 | `ritmo_private.training_plan_versions` | PK `(user_id, version)`. Operação, origem, data e versão do conjunto. A reversão cria uma versão que aponta para o conjunto anterior |
@@ -34,6 +38,7 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - `milestones` permite leitura, inserção, exclusão e atualização das colunas editáveis sob RLS. Hábitos permitem criar com `id/title`, marcações permitem inserir `habit_id/day` e excluir, notas permitem inserir `day/rating`, atualizar `rating` e excluir. RPCs de hábitos executam com os privilégios do chamador.
 - `training_sessions` e `training_executions` concedem leitura à própria conta sob RLS. `ritmo_training` é a operação de escrita. `ritmo_training_history` projeta os metadados de auditoria da conta, com o motivo, as notas e os valores anteriores restritos ao schema privado. Desfazer criação oculta a sessão e preserva seu UUID e seus eventos. Vínculos que precisam manter a sessão ativa referenciam `(user_id, active_id)` e assim impedem retirar uma sessão da agenda enquanto houver dependentes.
 - Perfil e planejamento ficam em tabelas privadas com RLS e sem leitura direta. As quatro RPCs derivam a conta de `auth.uid()`. A leitura de perfil retorna o conteúdo de uma versão e os metadados do histórico recente. A validação de vínculo ao planejamento vigente também roda ao reagendar ou retirar um treino da agenda.
+- Biblioteca, fichas, prescrições e séries concedem leitura à própria conta sob RLS. As escritas passam por `ritmo_save_strength_catalog` e `ritmo_training`. `ritmo_strength_history` usa os privilégios do chamador. Os vínculos de prescrição e execução conferem a conta e a sessão.
 - O schema `ritmo_private` é reservado às rotinas internas. O trigger `charge_created_task` cobra criações efetivas. `check_milestone_description` limita descrições novas ou alteradas.
 
 ## Origem do esquema
@@ -45,3 +50,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Núcleo de Treinos](../supabase/migrations/20261228000001_ritmo_training.sql).
 - [Perfil e planejamento de Treinos](../supabase/migrations/20261228000002_ritmo_training_planning.sql).
 - [Corrida estruturada](../supabase/migrations/20261228000003_ritmo_running.sql).
+- [Biblioteca e musculação](../supabase/migrations/20261228000004_ritmo_strength.sql).

@@ -1,6 +1,6 @@
 # Changelog técnico
 
-A versão declarada é `1.0.0`. Os itens anteriores à documentação seguem os commits do repositório.
+A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os commits do repositório.
 
 ## Em desenvolvimento
 
@@ -9,6 +9,7 @@ A versão declarada é `1.0.0`. Os itens anteriores à documentação seguem os 
 - Página de Treinos com visão geral, calendário semanal, filtros e registro de execução. A skill `ritmo` usa o mesmo contrato de Treinos no terminal.
 - Perfil esportivo com versões e vigência, planejamento reversível de objetivos, provas e ciclos e calendário mensal com disponibilidade e conflitos.
 - Prescrição de corrida com tipos e blocos ordenados, resultados parciais por bloco e repetição e referência à versão prescrita.
+- Biblioteca de exercícios, fichas versionadas de musculação e histórico por exercício com séries de aquecimento e trabalho vinculadas à prescrição usada.
 - Validação de saúde no domínio público de produção após conferir o deploy associado na Vercel.
 
 ## Histórico

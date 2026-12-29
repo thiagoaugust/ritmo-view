@@ -49,6 +49,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_habit_snapshot`, `ritmo_set_habit_done`, `ritmo_set_day_rating` | Ler painel e dia selecionado, gravar marcação ou nota | [Hábitos](../supabase/migrations/20261227232257_ritmo_habits.sql) |
 | `ritmo_training`, `ritmo_training_history` | Gravar sessão, execução e corrida estruturada, desfazer alterações, consultar histórico | [Treinos](../supabase/migrations/20261228000001_ritmo_training.sql), [Corrida](../supabase/migrations/20261228000003_ritmo_running.sql) |
 | `ritmo_training_profile`, `ritmo_save_training_profile`, `ritmo_training_plan`, `ritmo_save_training_plan` | Consultar e versionar perfil e planejamento esportivo | [Perfil e planejamento](../supabase/migrations/20261228000002_ritmo_training_planning.sql) |
+| `ritmo_save_strength_catalog`, `ritmo_strength_history` | Gravar exercícios e fichas e consultar séries por exercício | [Musculação](../supabase/migrations/20261228000004_ritmo_strength.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
 
@@ -68,7 +69,7 @@ Use `YYYY-MM-DD` para datas e `HH:MM` ou `HH:MM:SS` para horários. O nome aceit
 
 A resposta `{ session_id, operation_id, version }` identifica a versão gravada. Após timeout, reenvie a mesma operação com os mesmos argumentos para recuperar a resposta original. Alterar os argumentos com o mesmo `operation_id` é inválido. Em `409` (`PT409`), releia o estado antes de decidir se cabe uma nova operação. A projeção de `ritmo_training_history(session_id)` retorna ação, origem, horário do evento, versões, agenda anterior e posterior, `undoes_operation_id` e `is_effective_reschedule`.
 
-A rota `/treinos` lê `training_sessions` e `training_executions` e usa `ritmo_training` para criar ou editar uma prescrição de corrida e registrar execuções. A skill `ritmo` permite leitura das duas tabelas e acesso às duas RPCs com a mesma conta. Veja os [comandos de terminal](features/treinos.md#terminal-do-codex).
+A rota `/treinos` lê `training_sessions` e `training_executions` e usa `ritmo_training` para criar ou editar prescrições de corrida e musculação e registrar execuções. A skill `ritmo` permite leitura das duas tabelas e acesso às duas RPCs com a mesma conta. Veja os [comandos de terminal](features/treinos.md#terminal-do-codex).
 
 #### Corrida estruturada
 
@@ -89,6 +90,15 @@ Exemplo de `data` para uma execução parcial.
   }
 }
 ```
+
+### Biblioteca e musculação
+
+- `ritmo_save_strength_catalog` recebe `kind` (`exercise` ou `template`), `item_id`, `expected_version` (0 na criação), `operation_id`, `origin`, `data` e `reason` opcional. Retorna `item_id`, `operation_id` e `version`. Reenvio e conflito seguem as regras de Treinos.
+- O exercício guarda `name`, `modalities` (uma ou mais modalidades), `categories`, `muscle_groups`, `equipment`, `description`, `technique`, `media_url` (HTTP ou HTTPS), `alternatives`, `progressions`, `regressions` e `notes`. Modalidades são códigos e os outros campos são texto. Para salvar uma ficha, envie `name` e `items`.
+- Em `ritmo_training`, use `modality: "strength"` na criação. Envie `strength_template: {id, version}` com a versão vigente da ficha ou `strength_items` para prescrever diretamente, inclusive ao editar uma sessão planejada. Os itens usam a ordem da lista, de 1 a 50. Cada item tem `exercise_id`, `set_count` e os opcionais `primary_group`, `secondary_groups`, `reps_min`, `reps_max`, `load_mode`, `load_amount`, `load_unit`, `rest_seconds`, `rir`, `tempo`, `technique`, `instructions` e `alternatives`. A faixa de repetições exige os dois limites em ordem.
+- `load_mode` aceita `bodyweight`, `assistance`, `free_weight`, `machine` e `band`. Valor e unidade são enviados juntos quando conhecidos. Use `kg` ou `lb`, ou `level` inteiro para elástico ou assistência. Peso corporal usa apenas a modalidade de carga. O zero informado fica registrado.
+- Em `record_execution`, `strength_sets` substitui a lista inteira em uma transação. Omita o campo para preservar as séries em uma correção. Cada série tem `position` do exercício previsto, `set_number` único dentro daquela posição, `kind` (`warmup` ou `work`) e `completed` booleano. `load_mode`, `load_amount`, `load_unit`, `reps`, `rir`, `rest_seconds` e `notes` são opcionais. A lista aceita até 500 registros.
+- Consulte `training_exercises`, `training_strength_templates`, `training_strength_prescriptions`, `training_strength_items` e `training_strength_sets` com a sessão da conta. A coluna `strength_prescription_id` da sessão aponta para os itens vigentes. Em `ritmo_strength_history(exercise_id, page_offset)`, cada linha traz a sessão, a data efetiva, a série e o item da versão prescrita. O limite é de 50 linhas por página.
 
 ### Perfil e planejamento
 

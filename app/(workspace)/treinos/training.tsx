@@ -6,10 +6,13 @@ import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { availabilityFor, calendarConflicts, modalities, type CalendarSession, type Modality } from "./training-calendar";
 import { useTrainingWrite } from "./training-fields";
+import { TrainingLibrary } from "./training-library";
 import { TrainingPlanning, type TrainingPlan } from "./training-planning";
 import { TrainingProfile } from "./training-profile";
 import { readRunningResults, RunningForm, RunningPrescriptionDetail, RunningResultFields, RunningResultsDetail,
   type RunningPrescription, type RunningResults } from "./training-running";
+import { readStrengthSets, strengthPrescriptionColumns, StrengthForm, StrengthPrescriptionDetail, StrengthSetDetail,
+  StrengthSetFields, type StrengthPrescription, type StrengthSet } from "./training-strength";
 
 const statuses = {
   planned: "Planejado",
@@ -34,6 +37,7 @@ type Session = Summary & RunningPrescription & {
   instructions: string | null;
   justification: string | null;
   version: number;
+  strength_prescription_id: string | null;
 };
 type Execution = {
   performed_on: string;
@@ -51,7 +55,10 @@ type ScheduleEvent = {
   scheduled_time_before: string | null;
   is_effective_reschedule: boolean;
 };
-type Detail = { session: Session; execution: Execution | null; history: ScheduleEvent[] };
+type Detail = {
+  session: Session; execution: Execution | null; history: ScheduleEvent[];
+  strength: StrengthPrescription | null; sets: StrengthSet[];
+};
 
 const summaryColumns = "id,name,modality,status,scheduled_on,scheduled_time,planned_duration_minutes";
 const saoPauloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", dateStyle: "short" });
@@ -85,7 +92,7 @@ function TrainingList({ sessions, open, plan }: { sessions: Summary[]; open: (id
 }
 
 export function Training() {
-  const [area, setArea] = useState<"overview" | "calendar" | "profile" | "planning">("overview");
+  const [area, setArea] = useState<"overview" | "calendar" | "profile" | "planning" | "library">("overview");
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState<string | null>(null);
   const [modality, setModality] = useState<Modality | "">("");
@@ -95,11 +102,12 @@ export function Training() {
   const [failed, setFailed] = useState<string | null>(null);
   const [plan, setPlan] = useState<TrainingPlan>();
   const [planFailed, setPlanFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"running" | "strength" | null>(null);
   const [creationBusy, setCreationBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const refreshButton = useRef<HTMLButtonElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
+  const strengthButton = useRef<HTMLButtonElement>(null);
   const today = saoPauloDate.format(new Date());
   const calendar = area === "calendar";
   const scheduleVisible = calendar || area === "overview";
@@ -184,15 +192,21 @@ export function Training() {
   const periodLabel = period === "week" ? "Semana" : "Mês";
   const visibleSessions = current?.sessions.filter((session) => !modality || session.modality === modality) ?? [];
   function closeCreation() {
-    setCreating(false);
-    requestAnimationFrame(() => createButton.current?.focus());
+    setCreating(null);
+    requestAnimationFrame(() => (creating === "strength" ? strengthButton : createButton).current?.focus());
+  }
+  function savedCreation() {
+    setNotice(creating === "strength" ? "Musculação planejada." : "Corrida planejada.");
+    closeCreation();
+    refresh();
   }
 
   return <>
     <header className="page-heading">
       <h1>Treinos</h1>
       <div className="page-actions">
-        <button className="primary" ref={createButton} onClick={() => { setNotice(""); setCreating(true); }}>Nova corrida</button>
+        <button className="primary" ref={createButton} onClick={() => { setNotice(""); setCreating("running"); }}>Nova corrida</button>
+        <button className="primary" ref={strengthButton} onClick={() => { setNotice(""); setCreating("strength"); }}>Nova musculação</button>
         <button className="secondary" ref={refreshButton} onClick={refresh}>Atualizar treinos</button>
       </div>
     </header>
@@ -207,6 +221,8 @@ export function Training() {
           onClick={() => setArea("profile")}>Perfil esportivo</button>
         <button className={area === "planning" ? "primary" : "secondary"} aria-pressed={area === "planning"}
           onClick={() => setArea("planning")}>Planejamento</button>
+        <button className={area === "library" ? "primary" : "secondary"} aria-pressed={area === "library"}
+          onClick={() => setArea("library")}>Biblioteca</button>
       </div>
       {scheduleVisible && <label>Modalidade<select value={modality} onChange={(event) => setModality(event.target.value as Modality | "")}>
         <option value="">Todas as modalidades</option>
@@ -214,6 +230,7 @@ export function Training() {
       </select></label>}
     </div>
     {area === "profile" && <TrainingProfile today={today} revision={revision} refresh={refresh} />}
+    {area === "library" && <TrainingLibrary revision={revision} refresh={refresh} />}
     {planVisible && planFailed && <div className="load-error" role="alert">Não foi possível atualizar o planejamento.{" "}
       <button className="text-button" onClick={refresh}>Tentar novamente</button>
     </div>}
@@ -267,12 +284,10 @@ export function Training() {
           <p className="empty">Nenhuma sessão futura planejada.</p>}
       </section>
     </>}
-    {creating && <Modal title="Nova corrida" close={closeCreation} busy={creationBusy}>
-      <RunningForm today={today} setBusy={setCreationBusy} cancel={closeCreation} saved={() => {
-        setNotice("Corrida planejada.");
-        closeCreation();
-        refresh();
-      }} />
+    {creating && <Modal title={creating === "running" ? "Nova corrida" : "Nova musculação"} close={closeCreation} busy={creationBusy}>
+      {creating === "running" ? <RunningForm today={today} setBusy={setCreationBusy} cancel={closeCreation} saved={savedCreation} /> :
+        <StrengthForm today={today} revision={revision} refresh={refresh}
+          setBusy={setCreationBusy} cancel={closeCreation} saved={savedCreation} />}
     </Modal>}
     {selected && <TrainingDetail key={selected.id} id={selected.id} today={today} revision={revision}
       refresh={refresh} close={() => {
@@ -297,7 +312,7 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
       try {
         const [planned, performed, history] = await Promise.all([
           supabase!.from("training_sessions")
-            .select(summaryColumns + ",planned_pse,objective,notes,instructions,justification,version,running_type,running_blocks")
+            .select(summaryColumns + ",planned_pse,objective,notes,instructions,justification,version,running_type,running_blocks,strength_prescription_id")
             .eq("id", id).abortSignal(controller.signal).maybeSingle().overrideTypes<Session, { merge: false }>(),
           supabase!.from("training_executions").select("performed_on,performed_time,duration_minutes,pse,notes,running_results,running_prescription_version")
             .eq("session_id", id).abortSignal(controller.signal).maybeSingle().overrideTypes<Execution, { merge: false }>(),
@@ -305,7 +320,24 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
         ]);
         if (controller.signal.aborted) return;
         if (planned.error || performed.error || history.error || !Array.isArray(history.data)) throw new Error();
-        setDetail(planned.data ? { session: planned.data, execution: performed.data, history: history.data as ScheduleEvent[] } : null);
+        let strength: StrengthPrescription | null = null;
+        let sets: StrengthSet[] = [];
+        if (planned.data?.strength_prescription_id) {
+          const [prescription, results] = await Promise.all([
+            supabase!.from("training_strength_prescriptions").select(strengthPrescriptionColumns)
+              .eq("id", planned.data.strength_prescription_id).order("position", { referencedTable: "training_strength_items" })
+              .abortSignal(controller.signal).single().overrideTypes<StrengthPrescription, { merge: false }>(),
+            supabase!.from("training_strength_sets")
+              .select("position,set_number,kind,completed,load_mode,load_amount,load_unit,reps,rir,rest_seconds,notes")
+              .eq("prescription_id", planned.data.strength_prescription_id).order("position").order("set_number")
+              .abortSignal(controller.signal).overrideTypes<StrengthSet[], { merge: false }>(),
+          ]);
+          if (controller.signal.aborted) return;
+          if (prescription.error || results.error) throw new Error();
+          strength = prescription.data;
+          sets = results.data;
+        }
+        setDetail(planned.data ? { session: planned.data, execution: performed.data, history: history.data as ScheduleEvent[], strength, sets } : null);
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -333,8 +365,10 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
     </div>}
     {detail === undefined && !failed && <p role="status">Carregando detalhes…</p>}
     {detail === null && !failed && <p className="empty">Este treino está indisponível.</p>}
-    {editing?.kind === "prescription" ? <RunningForm session={editing.data.session} today={today} setBusy={setBusy}
-      cancel={leaveForm} saved={() => saved("Prescrição atualizada.")} /> :
+    {editing?.kind === "prescription" ? (editing.data.session.modality === "strength" ?
+      <StrengthForm session={editing.data.session} initial={editing.data.strength?.training_strength_items}
+        today={today} revision={revision} refresh={refresh} setBusy={setBusy} cancel={leaveForm} saved={() => saved("Prescrição atualizada.")} /> :
+      <RunningForm session={editing.data.session} today={today} setBusy={setBusy} cancel={leaveForm} saved={() => saved("Prescrição atualizada.")} />) :
       editing?.kind === "execution" ? <ExecutionForm detail={editing.data} today={today} setBusy={setBusy}
         cancel={leaveForm} saved={() => saved("Execução registrada.")} /> : detail && <>
       <p>{modalities[detail.session.modality]} · {statuses[detail.session.status]}{rescheduled && " · Reagendado"}</p>
@@ -354,7 +388,8 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
           {detail.session.notes && <><dt>Observações</dt><dd>{detail.session.notes}</dd></>}
         </dl>
         <RunningPrescriptionDetail session={detail.session} />
-        {detail.session.modality === "running" && detail.session.status === "planned" && <div className="dialog-actions">
+        {detail.strength && <StrengthPrescriptionDetail prescription={detail.strength} />}
+        {(detail.session.modality === "running" || detail.session.modality === "strength") && detail.session.status === "planned" && <div className="dialog-actions">
           <button className="secondary" disabled={failed}
             onClick={() => { setNotice(""); setEditing({ kind: "prescription", data: detail }); }}>Editar prescrição</button>
         </div>}
@@ -369,6 +404,13 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
         </dl> : <p className="empty">Nenhuma execução registrada.</p>}
         {detail.execution && <RunningResultsDetail result={detail.execution.running_results}
           version={detail.execution.running_prescription_version} />}
+        {detail.strength?.training_strength_items.map((item) => {
+          const sets = detail.sets.filter((row) => row.position === item.position);
+          return sets.length > 0 && <details key={item.position}>
+            <summary>{item.position}. {item.exercise_name} · {sets.length} séries registradas</summary>
+            {sets.map((row) => <StrengthSetDetail key={row.set_number} row={row} />)}
+          </details>;
+        })}
         {detail.session.status !== "not_done" && detail.session.status !== "canceled" && <div className="dialog-actions">
           <button className="primary" disabled={failed} onClick={() => { setNotice(""); setEditing({ kind: "execution", data: detail }); }}>
             {detail.execution ? "Corrigir execução" : "Registrar execução"}
@@ -382,7 +424,7 @@ function TrainingDetail({ id, today, revision, refresh, close }: {
 function ExecutionForm({ detail, today, cancel, saved, setBusy }: {
   detail: Detail; today: string; cancel: () => void; saved: () => void; setBusy: (busy: boolean) => void;
 }) {
-  const { session, execution } = detail;
+  const { session, execution, strength, sets } = detail;
   const writer = useTrainingWrite("ritmo_training", setBusy);
   const [error, setError] = useState("");
   const busy = writer.saving;
@@ -394,8 +436,10 @@ function ExecutionForm({ detail, today, cancel, saved, setBusy }: {
     const minutes = String(fields.get("duration_minutes"));
     const pse = String(fields.get("pse"));
     let runningResults: RunningResults | undefined;
+    let strengthSets: ReturnType<typeof readStrengthSets> | undefined;
     try {
       if (running) runningResults = readRunningResults(fields, session.running_blocks ?? []);
+      if (strength) strengthSets = readStrengthSets(fields);
     } catch (failure) {
       setError((failure as Error).message);
       return;
@@ -409,6 +453,7 @@ function ExecutionForm({ detail, today, cancel, saved, setBusy }: {
       pse: pse === "" ? null : Number(pse),
       notes: String(fields.get("notes")).trim() || null,
       ...(running && { running_results: runningResults }),
+      ...(strength && { strength_sets: strengthSets }),
     };
     const result = await writer.write({ action: "record_execution", session_id: session.id, expected_version: session.version, data });
     if (result) saved();
@@ -436,6 +481,7 @@ function ExecutionForm({ detail, today, cancel, saved, setBusy }: {
       defaultValue={execution?.pse ?? ""} disabled={busy} /></label>
     <label>Observações<textarea name="notes" maxLength={4000} defaultValue={execution?.notes ?? ""} disabled={busy} /></label>
     {running && <RunningResultFields session={session} result={execution?.running_results} busy={busy} />}
+    {strength && <StrengthSetFields prescription={strength} sets={sets} busy={busy} />}
     {(error || writer.error) && <p className="error" role="alert">{error || writer.error}</p>}
     <div className="dialog-actions">
       <button className="secondary" type="button" disabled={busy} onClick={cancel}>Voltar ao detalhe</button>

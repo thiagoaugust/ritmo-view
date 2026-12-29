@@ -11,6 +11,7 @@
 | [TrainingProfile](<../app/(workspace)/treinos/training-profile.tsx>) e [TrainingPlanning](<../app/(workspace)/treinos/training-planning.tsx>) | Consulta de versões, edição de perfil e rascunho de planejamento com gravação e reversão |
 | [training-calendar.ts](<../app/(workspace)/treinos/training-calendar.ts>) | Seleciona a regra aplicável ao dia e calcula os conflitos do calendário esportivo |
 | [training-running.tsx](<../app/(workspace)/treinos/training-running.tsx>) | Formulário de prescrição e campos e detalhes de execução por corrida, bloco e repetição |
+| [training-library.tsx](<../app/(workspace)/treinos/training-library.tsx>) e [training-strength.tsx](<../app/(workspace)/treinos/training-strength.tsx>) | Biblioteca, fichas, prescrição de musculação, séries realizadas e histórico por exercício |
 | [app/(workspace)/project-progress.tsx](<../app/(workspace)/project-progress.tsx>) | `ProjectProgress` renderiza a pista, legenda e celebrações com o cálculo de [app/project-progress.ts](../app/project-progress.ts) |
 | [app/styles.css](../app/styles.css) | Variáveis em `:root`, layout, estilos de controles, listas, diálogos, prioridades, projetos, relatórios e hábitos. Breakpoints em 900 e 700 px e tratamento de movimento reduzido |
 
