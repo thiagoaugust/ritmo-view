@@ -57,3 +57,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Biblioteca e musculação](../supabase/migrations/20261228000004_ritmo_strength.sql).
 - [Fortalecimento para corrida](../supabase/migrations/20261228000005_ritmo_running_strength.sql).
 - [Recuperação, entrevistas e decisões](../supabase/migrations/20261228000006_ritmo_training_assessments.sql).
+- [Evolução e métricas](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) acrescenta a leitura semanal de `ritmo_training_context(date, text)`. A função usa as tabelas e a recuperação vigente sob RLS, com execução restrita a `authenticated`.

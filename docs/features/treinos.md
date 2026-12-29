@@ -46,6 +46,12 @@ Na **Visão geral**, use **Registrar recuperação** para lançar ou corrigir os
 
 Em **Avaliações**, filtre o histórico por período e abra um registro para editar. Em **Nova entrevista**, informe tipo, data e horário, acrescente perguntas e respostas e vincule sessões pela data planejada. Depois de salvar, reabra a entrevista para consultar suas decisões ou registrar a justificativa para manter o plano. Ajustes de treino justificados e reversões usam o [contrato de avaliações](../API.md#recuperação-entrevistas-e-decisões).
 
+## Evolução
+
+Abra **Evolução**, navegue por semana e use o filtro de modalidade. A área apresenta frequência, aderência, duração, PSE, carga interna e cobertura. A distribuição integrada e a recuperação abrangem as três modalidades. Em cada execução, **Detalhes** abre o treino original.
+
+Nos painéis de modalidade, consulte distância, zonas, comparação de pace, longões, eficiência e recordes da corrida, volume de carga e séries por grupo na musculação e resultados por região no fortalecimento. Abra um exercício com séries na semana para consultar carga, resistência, repetições, RIR, isometria, contatos e registros por lado conforme os campos disponíveis. **Histórico completo** usa o mesmo histórico paginado da Biblioteca. [Regras e unidades](../BUSINESS_RULES.md#evolução-semanal).
+
 ## Consultas
 
 - Consulte `training_sessions` por `id` ou por intervalo de `scheduled_on`. Filtre por `modality` para restringir o calendário. Consulte `training_executions` por `session_id` ou por intervalo de `performed_on` para buscar resultados.
@@ -76,8 +82,10 @@ Em `operacao.json`, informe os argumentos de [Treinos](../API.md#treinos) com `o
 
 Para consultar o perfil vigente, execute `ritmo_training_profile` sem arquivo. Para o histórico, informe `{"profile_version": 1}`. Para salvar o planejamento, use o retorno de `ritmo_training_plan` como base, preserve os UUIDs e envie as cinco coleções em `data`. Use `version` como `expected_version`. Os argumentos e as unidades estão no [contrato de perfil e planejamento](../API.md#perfil-e-planejamento).
 
+Para consultar evolução, use o mesmo comando `rpc ritmo_training_context` e envie `{"metrics_week":"2026-12-28","metrics_modality":null}` em `intervalo.json`. O resultado tem os totais e as coberturas da interface. A consulta depende da migração de métricas. [Argumentos e retorno](../API.md#evolução-e-métricas).
+
 O script instalado precisa permitir `ritmo_training_context`, `ritmo_save_training_assessment`, `ritmo_strength_history` e `ritmo_save_strength_catalog`. Para conferência no terminal, permita somente `GET` em `training_exercises`, `training_strength_templates`, `training_strength_prescriptions`, `training_strength_items`, `training_strength_sets`, `training_recovery_current`, `training_recovery`, `training_interviews_current`, `training_interviews`, `training_interview_sessions`, `training_decisions` e `training_decision_changes`. Use a migração de 4A no ambiente configurado antes de operar avaliações. [Fluxo de registro, conflito e reversão](../../.agents/skills/treinador-pessoal/references/contrato-ritmo.md).
 
 ## Verificação
 
-`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica o calendário, as três modalidades, os vínculos, as versões e a recuperação diária. O teste de avaliações cobre entrevista com sessões, decisão de manter, alteração reversível, reenvio, isolamento e rollback. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).
+`npm.cmd test -- test/tasks.test.mjs test/training-calendar.test.mjs` aplica as migrações no PGlite e verifica o calendário, as três modalidades, os vínculos, as versões e a recuperação diária. O teste de avaliações cobre entrevista com sessões, decisão de manter, alteração reversível, reenvio, isolamento e rollback. O teste de evolução verifica carga, aderência, volumes por unidade, intervalo em São Paulo, dados incompletos e correções. Para o aceite da interface, use um ambiente de teste com as migrações aplicadas e os cenários do [plano de Treinos](../PLANO-TREINOS.md).

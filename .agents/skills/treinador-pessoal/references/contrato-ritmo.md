@@ -15,6 +15,7 @@ Use filtros por UUID, data e versão com `select` limitado aos campos necessári
 - Envie `start_on` e `end_on` em `YYYY-MM-DD`, inclusivos, com até 366 dias, e `page_offset` a partir de 0. Use o menor intervalo que cubra a decisão, incluindo a agenda a alterar. O retorno tem `profile`, `goals`, `availability`, `cycles`, `races`, `recovery` e `sessions`. Se `recovery` ou `sessions` tiver 50 registros e precisar continuar, some 50 ao deslocamento. Cada página repete perfil e planejamento.
 - `training_sessions` e `training_executions` detalham a sessão e a execução pelo UUID. Para corrida, abra os blocos de `running_results` na execução. Para musculação e fortalecimento, use `training_strength_items` pelo `prescription_id` e `training_strength_sets` pelo `session_id`. O contexto resume até dez séries por sessão. Para histórico individual, use `ritmo_strength_history` com `exercise_id` e `page_offset`. Consulte os UUIDs de catálogo em `training_exercises` e as versões vigentes das fichas em `training_strength_templates`. Para escrever no catálogo quando solicitado, use `ritmo_save_strength_catalog`.
 - Leia a versão vigente de recuperação via `training_recovery_current` por `day`. Use `training_interviews_current` por `id` ou período e `training_interview_sessions` por `interview_id` e `interview_version`. Para versões anteriores, use `training_recovery` ou `training_interviews` com filtros e paginação. Para perfil e planejamento, use `ritmo_training_profile` e `ritmo_training_plan` quando o contexto resumido for insuficiente.
+- Para evolução e métricas, consulte `ritmo_training_context` com `{"metrics_week":"2026-12-28","metrics_modality":null}`. Leia `total` e `by_modality`, confira a cobertura e a situação das parciais e use `intensity` e `recovery` junto aos relatos. Compare corridas dentro dos grupos de eficiência com amostra suficiente e preserve as unidades e os lados das séries. [Critérios da consulta](../../../../docs/BUSINESS_RULES.md#evolução-semanal).
 
 ## Gravar e verificar avaliações
 
@@ -49,4 +50,4 @@ Exemplo fictício de decisão após salvar a versão 1 de uma entrevista.
 
 ## Operações de sessões posteriores
 
-A consulta de métricas consolidadas, incluindo evolução, aderência e carga com cobertura, entra em 5A. Em 4B, interprete as execuções e relatos consultados e indique lacunas. Hoje, Consultar data, vínculos com projetos e contexto de hábitos entram em 5B. Mantenha Treinos como fonte dos UUIDs e resultados esportivos.
+Hoje, Consultar data, vínculos com projetos e contexto de hábitos entram em 5B. Mantenha Treinos como fonte dos UUIDs e resultados esportivos.

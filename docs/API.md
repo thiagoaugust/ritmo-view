@@ -51,6 +51,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_training_profile`, `ritmo_save_training_profile`, `ritmo_training_plan`, `ritmo_save_training_plan` | Consultar e versionar perfil e planejamento esportivo | [Perfil e planejamento](../supabase/migrations/20261228000002_ritmo_training_planning.sql) |
 | `ritmo_save_strength_catalog`, `ritmo_strength_history` | Gravar exercícios e fichas e consultar séries por exercício | [Musculação](../supabase/migrations/20261228000004_ritmo_strength.sql), [Fortalecimento](../supabase/migrations/20261228000005_ritmo_running_strength.sql) |
 | `ritmo_save_training_assessment`, `ritmo_training_context` | Versionar recuperação e entrevistas, registrar decisões e consultar contexto esportivo por intervalo | [Avaliações](../supabase/migrations/20261228000006_ritmo_training_assessments.sql) |
+| `ritmo_training_context` com `metrics_week` | Consultar evolução semanal integrada e resultados por modalidade | [Evolução](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
 
@@ -138,6 +139,12 @@ A gravação retorna `operation_id`, `version` e o identificador do registro (`d
 Use `training_recovery_current` e `training_interviews_current` para ler versões vigentes por data. Para um histórico detalhado, pagine em `training_recovery` por dia e versão ou em `training_interviews` por UUID e versão. `training_interview_sessions` identifica os treinos de uma revisão. `training_decisions` lista as decisões e `training_decision_changes` lista seus ajustes com as versões anterior e posterior.
 
 `ritmo_training_context(start_on, end_on, page_offset)` aceita um intervalo inclusivo de até 366 dias. O perfil usa a versão vigente ao fim do intervalo. O planejamento vigente traz objetivos, disponibilidade recorrente e exceções do período, ciclos sobrepostos e provas do período ou desses ciclos. A consulta seleciona treinos das três modalidades pela data planejada ou efetiva e traz duração, PSE, resultado geral da corrida e até dez séries por treino de musculação ou fortalecimento, incluindo o lado. `recovery` e `sessions` têm até 50 registros cada e compartilham o deslocamento, que começa em `0`. Consulte o treino ou a execução pelo UUID para acessar os resultados completos.
+
+### Evolução e métricas
+
+Chame `ritmo_training_context` com `{"metrics_week":"2026-12-28","metrics_modality":"strength"}`. A data seleciona a semana de segunda a domingo. `metrics_modality` aceita `running`, `strength`, `running_strength` ou `null` para todas as modalidades. Use os nomes dos argumentos para selecionar a consulta de evolução.
+
+O retorno inclui `week_start`, `week_end`, `modality`, `total`, `by_modality`, `recovery_summary`, `recovery` e `intensity` para todas as modalidades. O filtro vale para `sessions`, `running`, `strength`, `strengthening` e `series`. As contagens `load_count`, `duration_count` e `pse_count` têm `frequency` como denominador. Para aderência, `eligible` é o denominador de `completed` e `partial` informa as parciais. Subtotais e médias sem amostra retornam `null`. As listas de séries usam `session_id`, `exercise_id`, `position`, `set_number` e `side` para identificar os registros. Os critérios e unidades estão nas [regras de evolução](BUSINESS_RULES.md#evolução-semanal).
 
 | Coleção em `data` | Campos |
 | --- | --- |

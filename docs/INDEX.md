@@ -17,7 +17,7 @@ Para revisar ou retomar a implementação de Treinos em sessões separadas, use 
 | Pista da tartaruga, animações ou contagem visual | [Progresso de projeto](features/progresso-projeto.md) |
 | Básico que funciona, histórico, marcações ou notas diárias | [Hábitos](features/habitos.md) |
 | Página anual de registros bons e ruins | [Marcos e feitos](features/marcos-e-feitos.md) |
-| Prescrição e execução, biblioteca de exercícios, calendário esportivo, perfil, planejamento, recuperação e avaliações | [Treinos](features/treinos.md) |
+| Prescrição e execução, biblioteca de exercícios, calendário esportivo, perfil, planejamento, avaliações e métricas de evolução | [Treinos](features/treinos.md) |
 | Entrevistas esportivas, prescrição pelo Codex e decisões de ajuste de treino | [Skill treinador-pessoal](../.agents/skills/treinador-pessoal/SKILL.md), [Terminal do Codex](features/treinos.md#terminal-do-codex) |
 | Health check, CI, deploy ou validação de produção | [Deploy e saúde](features/deploy-saude.md) |
 

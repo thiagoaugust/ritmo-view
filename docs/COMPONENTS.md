@@ -13,6 +13,7 @@
 | [training-running.tsx](<../app/(workspace)/treinos/training-running.tsx>) | Formulário de prescrição e campos e detalhes de execução por corrida, bloco e repetição |
 | [training-library.tsx](<../app/(workspace)/treinos/training-library.tsx>) e [training-strength.tsx](<../app/(workspace)/treinos/training-strength.tsx>) | Biblioteca, fichas, prescrições de musculação e fortalecimento, séries realizadas e histórico por exercício |
 | [training-assessments.tsx](<../app/(workspace)/treinos/training-assessments.tsx>) | Atalho de recuperação na Visão geral, histórico paginado de Avaliações, formulários de recuperação e entrevista e decisões da entrevista |
+| [training-evolution.tsx](<../app/(workspace)/treinos/training-evolution.tsx>) | Navegação semanal, totais e cobertura por modalidade, recuperação, resultados esportivos e histórico por exercício |
 | [app/(workspace)/project-progress.tsx](<../app/(workspace)/project-progress.tsx>) | `ProjectProgress` renderiza a pista, legenda e celebrações com o cálculo de [app/project-progress.ts](../app/project-progress.ts) |
 | [app/styles.css](../app/styles.css) | Variáveis em `:root`, layout, estilos de controles, listas, diálogos, prioridades, projetos, relatórios e hábitos. Breakpoints em 900 e 700 px e tratamento de movimento reduzido |
 

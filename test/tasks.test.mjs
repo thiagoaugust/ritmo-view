@@ -56,6 +56,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000004_ritmo_strength.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000005_ritmo_running_strength.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000006_ritmo_training_assessments.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228000007_ritmo_training_metrics.sql", import.meta.url), "utf8"));
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -1272,6 +1273,123 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await db.exec("set role anon");
     await assert.rejects(context(day, day), { code: "42501" });
     await assert.rejects(save("recovery", 0, recovery), { code: "42501" });
+    await db.exec("set role authenticated");
+    await actAs(owner);
+  });
+  await t.test("consolida as três modalidades por semana, com agenda vigente e cobertura explícita", async () => {
+    const week = "2018-10-29";
+    const saturday = "2018-11-03";
+    const sunday = "2018-11-04";
+    const monday = "2018-11-05";
+    const run = randomUUID();
+    const lift = randomUUID();
+    const strengthening = randomUUID();
+    const exercise = randomUUID();
+    const train = (action, id, version, data = {}) => db.query(
+      "select public.ritmo_training($1, $2, $3, 'codex', $4, $5)", [action, id, randomUUID(), version, data]);
+    const metrics = async (date = week, modality = null) => (await db.query(
+      "select public.ritmo_training_context(metrics_week => $1, metrics_modality => $2) as result", [date, modality])).rows[0].result;
+    await db.query("select public.ritmo_save_strength_catalog('exercise', $1, 0, $2, 'codex', $3)", [exercise, randomUUID(), {
+      name: "Exercício fictício", modalities: ["strength", "running_strength"],
+    }]);
+    const item = { exercise_id: exercise, set_count: 4 };
+    await train("create", run, null, { name: "Longão fictício", modality: "running", scheduled_on: "2018-10-28",
+      running_type: "long", running_blocks: [{ kind: "work", repetitions: 2, pace_min_seconds: 330, pace_max_seconds: 390 }] });
+    await train("reschedule", run, 1, { scheduled_on: saturday });
+    await train("create", lift, null, { name: "Musculação fictícia", modality: "strength", scheduled_on: sunday,
+      strength_items: [{ ...item, primary_group: "Quadríceps", secondary_groups: "quadríceps, Glúteos" }] });
+    await train("create", strengthening, null, { name: "Fortalecimento fictício", modality: "running_strength", scheduled_on: monday,
+      strength_items: [{ ...item, body_region: "Tornozelo", difficulty: 6, laterality: "per_side" }] });
+    const cancelled = randomUUID();
+    const missed = randomUUID();
+    for (const id of [cancelled, missed]) {
+      await train("create", id, null, { name: "Corrida fictícia", modality: "running", scheduled_on: week });
+    }
+    await train("cancel", cancelled, 1);
+    await train("miss", missed, 1);
+    const runResult = { status: "completed", performed_on: saturday, performed_time: "23:00", duration_minutes: 40, pse: 8,
+      running_results: { overall: { distance_m: 5000, time_seconds: 1800, hr: 150, ascent_m: 15, zone_seconds: { Z2: 900 } },
+        blocks: [{ block: 1, metrics: { pace_seconds: 365, zone_seconds: { Z2: 600 } },
+          repetitions: [{ repetition: 1, metrics: { pace_seconds: 360, zone_seconds: { Z2: 300 } } }] }] } };
+    await train("record_execution", run, 2, runResult);
+    const prior = randomUUID();
+    await train("create", prior, null, { name: "Longão anterior fictício", modality: "running", scheduled_on: "2018-10-27",
+      running_type: "long" });
+    await train("record_execution", prior, 1, { status: "completed", performed_on: "2018-10-27",
+      running_results: { overall: { distance_m: 5000, time_seconds: 1840, hr: 155, ascent_m: 25 } } });
+    const set = { position: 1, kind: "work", completed: true };
+    const liftResult = { status: "partially_completed", performed_on: sunday, performed_time: "03:00", duration_minutes: 30, pse: 7,
+      strength_sets: [
+        { ...set, set_number: 1, load_mode: "free_weight", load_amount: 20, load_unit: "kg", reps: 6, rir: 0 },
+        { ...set, set_number: 2, completed: false, load_mode: "machine", load_amount: 40, load_unit: "lb", reps: 5, rir: 0 },
+        { ...set, set_number: 3, kind: "warmup", load_mode: "free_weight", load_amount: 5, load_unit: "kg", reps: 10, rir: 0 },
+        { ...set, set_number: 4, load_mode: "bodyweight", reps: 0 },
+      ] };
+    await train("record_execution", lift, 1, liftResult);
+    const strengtheningResult = { status: "completed", performed_on: sunday, pse: 7, strength_sets: [
+      { ...set, set_number: 1, side: "left", load_mode: "band", load_amount: 2, load_unit: "level", isometric_seconds: 20, plyometric_contacts: 0 },
+      { ...set, set_number: 1, side: "right", completed: false, load_mode: "band", load_amount: 3, load_unit: "level", isometric_seconds: 30, plyometric_contacts: 8 },
+    ] };
+    await train("record_execution", strengthening, 1, strengtheningResult);
+    await db.query("select public.ritmo_save_training_assessment('recovery', $1, 'codex', 0, $2)", [randomUUID(), {
+      day: sunday, physical_fatigue: 0, muscle_soreness: [{ region: "Tornozelo", intensity: 2 }],
+    }]);
+
+    const current = await metrics(sunday);
+    assert.equal(current.week_start, week);
+    assert.equal(current.week_end, sunday);
+    assert.deepEqual(current.total, { frequency: 3, minutes: 70, duration_count: 2, average_pse: 7.33, pse_count: 3,
+      load: 530, load_count: 2, eligible: 3, completed: 1, partial: 1, adherence: 33.3 });
+    assert.deepEqual(current.sessions.map(({ load }) => load), [320, 210, null]);
+    assert.deepEqual(current.intensity.intervals.map(({ gap, unit, lower_limbs }) => [gap, unit, lower_limbs]),
+      [[3, "hours", true], [0, "days", true]]);
+    assert.equal(current.recovery_summary.average_fatigue, 0);
+    assert.deepEqual(current.strength.volume.map(({ load_unit, volume }) => [load_unit, volume]), [["kg", 120], ["lb", 200]]);
+    assert.deepEqual(current.strength.groups, [{ muscle_group: "glúteos", sessions: 1, work_sets: 3 },
+      { muscle_group: "quadríceps", sessions: 1, work_sets: 3 }]);
+    assert.equal(current.series.find(({ estimated_1rm }) => estimated_1rm !== null).estimated_1rm, 24);
+    assert.deepEqual(current.strengthening.regions, [{ body_region: "tornozelo", sessions: 1, sets: 2, reps: null, reps_count: 0,
+      duration_seconds: null, duration_count: 0, isometric_seconds: 50, isometric_count: 2, contacts: 8, contacts_count: 2 }]);
+    assert.deepEqual(current.series.filter(({ modality }) => modality === "running_strength").map(({ side, load_amount }) => [side, load_amount]),
+      [["left", 2], ["right", 3]]);
+    assert.equal(current.running.distance_km, 5);
+    assert.equal(current.running.average_pace_seconds, 360);
+    assert.equal(current.running.average_hr, 150);
+    assert.deepEqual(current.running.zones, [{ zone: "Z2", seconds: 900, sessions: 1 }]);
+    assert.deepEqual(current.running.pace_comparison.map(({ pace_seconds }) => pace_seconds), [365, 360]);
+    assert.equal(current.running.efficiency[0].sample, 2);
+    assert.equal(current.running.long_runs.length, 2);
+    assert.equal(current.running.records.find(({ category }) => category === "fastest").id, run);
+
+    const filtered = await metrics(week, "strength");
+    assert.deepEqual(filtered.total, current.total);
+    assert.deepEqual(filtered.by_modality, current.by_modality);
+    assert.deepEqual(filtered.sessions.map(({ id }) => id), [lift]);
+    assert.deepEqual(filtered.running.records, []);
+    assert.equal((await metrics("2018-10-28")).total.eligible, 1);
+    assert.equal((await metrics(monday)).total.completed, 1);
+    await train("record_execution", strengthening, 2, { ...strengtheningResult, duration_minutes: 0, performed_on: monday });
+    assert.equal((await metrics()).total.frequency, 2);
+    assert.deepEqual((await metrics(monday)).sessions.map(({ id, load }) => [id, load]), [[strengthening, 0]]);
+    await train("record_execution", run, 3, { ...runResult, duration_minutes: 45,
+      running_results: { ...runResult.running_results, overall: { distance_m: 5100, time_seconds: 1850 } } });
+    const corrected = await metrics();
+    assert.equal(corrected.total.load, 570);
+    assert.equal(corrected.running.distance_km, 5.1);
+    assert.deepEqual(corrected.running.zones, [{ zone: "Z2", seconds: 600, sessions: 1 }]);
+    await assert.rejects(metrics(week, "unknown"), { code: "22023" });
+    await assert.rejects(metrics(null), { code: "22023" });
+    const futureOnly = randomUUID();
+    await train("create", futureOnly, null, { name: "Treino futuro fictício", modality: "strength", scheduled_on: "9998-01-01" });
+    assert.equal((await metrics("9998-01-01")).total.eligible, 0);
+    await actAs(other);
+    const empty = await metrics();
+    assert.equal(empty.total.frequency, 0);
+    assert.equal(empty.total.load, null);
+    assert.deepEqual(empty.series, []);
+    assert.deepEqual(empty.recovery, []);
+    await db.exec("set role anon");
+    await assert.rejects(metrics(), { code: "42501" });
     await db.exec("set role authenticated");
     await actAs(owner);
   });

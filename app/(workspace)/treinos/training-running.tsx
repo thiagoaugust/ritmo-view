@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { readTrainingFields, scheduleFields, sessionFields, TrainingField, useTrainingWrite, type Field, type FieldValues } from "./training-fields";
 
-const runningTypes = {
+export const runningTypes = {
   recovery: "Regenerativo", easy: "Rodagem leve", moderate: "Rodagem moderada",
   long: "Longão", interval: "Intervalado", fartlek: "Fartlek", progression: "Progressivo",
   threshold: "Limiar", hills: "Subida", drills: "Educativos", test: "Teste", race: "Competição",

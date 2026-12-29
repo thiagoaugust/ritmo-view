@@ -75,7 +75,7 @@ export function TrainingLibrary({ revision, refresh }: { revision: number; refre
         </li>)}</ul> : <p className="empty">Nenhuma ficha cadastrada.</p>}
       </section>
       {selection?.kind === "history" && <Modal title={"Histórico de " + selection.exercise.name} close={close}>
-        <StrengthHistory exercise={selection.exercise} revision={revision} refresh={refresh} />
+        <StrengthHistory exerciseId={selection.exercise.id} revision={revision} refresh={refresh} />
       </Modal>}
       {selection && selection.kind !== "history" && <Modal close={close} busy={busy} title={selection.kind === "exercise"
         ? (selection.exercise ? "Editar exercício" : "Novo exercício") : (selection.template ? "Editar ficha" : "Nova ficha")}>
@@ -186,7 +186,7 @@ type HistoryRow = StrengthSet & {
 };
 const shortDate = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short" });
 
-function StrengthHistory({ exercise, revision, refresh }: { exercise: Exercise; revision: number; refresh: () => void }) {
+export function StrengthHistory({ exerciseId, revision, refresh }: { exerciseId: string; revision: number; refresh: () => void }) {
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<{ page: number; rows: HistoryRow[] }>();
   const [failed, setFailed] = useState(false);
@@ -195,7 +195,7 @@ function StrengthHistory({ exercise, revision, refresh }: { exercise: Exercise; 
     const controller = new AbortController();
     void (async () => {
       try {
-        const { data, error } = await supabase!.rpc("ritmo_strength_history", { exercise_id: exercise.id, page_offset: page * 50 })
+        const { data, error } = await supabase!.rpc("ritmo_strength_history", { exercise_id: exerciseId, page_offset: page * 50 })
           .abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (error || !Array.isArray(data)) throw new Error();
@@ -206,7 +206,7 @@ function StrengthHistory({ exercise, revision, refresh }: { exercise: Exercise; 
       }
     })();
     return () => controller.abort();
-  }, [exercise.id, page, revision]);
+  }, [exerciseId, page, revision]);
 
   return <>
     {failed && <p className="error" role="alert">Não foi possível atualizar o histórico.{" "}
