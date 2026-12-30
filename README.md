@@ -24,7 +24,7 @@ Defina o esforço ao criar, editar ou refinar uma tarefa. A lista exibe a duraç
 | E7 | 6 h |
 | E8 | 8 h |
 
-Uma P2 com E6 rende 9 pontos no dia ou 10,5 pontos se concluída com antecedência. O multiplicador de 1,5× da conclusão antecipada é aplicado aos pontos da prioridade antes de somar o bônus de esforço.
+A base da conclusão é de 50, 40, 30, 20 ou 10 pontos para P0 a P4, respectivamente. Concluir com antecedência soma 1 ponto. Uma P2 com E6 rende 36 pontos no dia ou 37 com antecedência. [Regras de pontuação](docs/BUSINESS_RULES.md#datas-e-pontuação)
 
 ## Configuração
 

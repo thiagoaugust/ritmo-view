@@ -4,6 +4,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Pontuação de conclusão com faixas por prioridade, bônus crescente de esforço e 1 ponto por antecipação. A regra também vale para novas importações de tarefas concluídas.
 - Dias da visão semanal em ordem crescente, de segunda a domingo.
 - Atalhos Hoje e Amanhã no refinamento de tarefas, junto ao calendário.
 - Redesign com temas Dia, Noite e Automático, dimensões e fonte configuráveis, painel Hoje com modo foco, listas com menu de ações e visualização de pontos e esforço.

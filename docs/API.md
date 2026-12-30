@@ -16,6 +16,8 @@ Implementação em [app/api/tasks/route.ts](../app/api/tasks/route.ts). Envie `A
 
 Campos extras por item são rejeitados. A rota reserva uma requisição antes de ler o JSON, depois chama a RPC de criação em lote. A criação é atômica e a resposta `200` retorna `{ ids: [...] }` na ordem do envio. A reserva da requisição ocorre separadamente da transação do lote.
 
+Uma nova tarefa com `status: "completed"` recebe os pontos vigentes de prioridade e esforço na data informada. [Regras de pontuação](BUSINESS_RULES.md#datas-e-pontuação)
+
 | Resposta de erro | Motivo |
 | --- | --- |
 | `400` | JSON inválido |

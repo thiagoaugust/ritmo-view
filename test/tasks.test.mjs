@@ -58,6 +58,24 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000006_ritmo_training_assessments.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000007_ritmo_training_metrics.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000008_ritmo_training_integrations.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261229000000_ritmo_task_scoring.sql", import.meta.url), "utf8"));
+
+  await t.test("mantém a ordem das prioridades mesmo com esforço máximo e antecipação", async () => {
+    const { rows } = await db.query(`
+      select ritmo_private.task_completion_half_points(priority, null, false) as minimum,
+        ritmo_private.task_completion_half_points(priority, 8, true) as maximum
+      from generate_series(0, 4) as priorities(priority)
+      order by priority
+    `);
+    assert.deepEqual(rows, [
+      { minimum: 100, maximum: 118 },
+      { minimum: 80, maximum: 98 },
+      { minimum: 60, maximum: 78 },
+      { minimum: 40, maximum: 58 },
+      { minimum: 20, maximum: 38 },
+    ]);
+  });
+
   const overdueWithEffort = randomUUID();
   await db.query("insert into public.tasks (id, user_id, title, scheduled_on, effort_level) values ($1, $2, 'Atrasada com esforço', $3, 7)",
     [overdueWithEffort, owner, yesterday]);
@@ -72,7 +90,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   const read = async () => (await db.query("select public.ritmo_snapshot() as data")).rows[0].data;
   await actAs(owner);
 
-  await t.test("refina e adianta uma P2 por 5,5 pontos, sem duplicação", async () => {
+  await t.test("refina e adianta uma P2 por 32 pontos, sem duplicação", async () => {
     const id = randomUUID();
     await write("create", id, null, "Relatório", 2);
     await write("create", id, null, "Relatório", 2);
@@ -86,7 +104,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.equal(snapshot.today, today);
     assert.equal(snapshot.tasks.some((task) => task.id === id), false);
     assert.deepEqual(snapshot.scores.filter((event) => event.task_id === id).map(({ kind, half_points, early }) =>
-      [kind, half_points, early]), [["refined", 2, false], ["completed", 9, true]]);
+      [kind, half_points, early]), [["refined", 2, false], ["completed", 62, true]]);
   });
 
   await t.test("marca hábitos por dia, compara notas e preserva a pontuação das tarefas", async () => {
@@ -157,7 +175,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     assert.equal(rescheduled.scheduled_on, today);
     assert.equal(rescheduled.scheduled_time, "10:00:00");
     await write("complete", overdue, 2);
-    assert.equal((await read()).scores.find((event) => event.task_id === overdue).half_points, 10);
+    assert.equal((await read()).scores.find((event) => event.task_id === overdue).half_points, 100);
   });
 
   await t.test("salva e limpa esforço, preserva no reagendamento e soma o bônus à conclusão", async () => {
@@ -180,13 +198,13 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await write("complete", id, 4);
     await write("complete", id, 4);
     const completed = (await read()).scores.filter((event) => event.task_id === id);
-    assert.deepEqual(completed.map(({ half_points, early }) => [half_points, early]), [[25, true]]);
+    assert.deepEqual(completed.map(({ half_points, early }) => [half_points, early]), [[78, true]]);
 
     await write("reschedule", overdueWithEffort, 1, null, null, today);
     const rescheduled = (await read()).tasks.find((task) => task.id === overdueWithEffort);
     assert.deepEqual([rescheduled.priority, rescheduled.effort_level], [0, 7]);
     await write("complete", overdueWithEffort, 2);
-    assert.equal((await read()).scores.find((event) => event.task_id === overdueWithEffort).half_points, 24);
+    assert.equal((await read()).scores.find((event) => event.task_id === overdueWithEffort).half_points, 114);
   });
 
   await t.test("cancela tarefas abertas com ou sem data", async () => {
@@ -264,11 +282,11 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     )).rows, [{ status: "completed", scheduled_on: yesterday, scheduled_time: "10:30:00" }]);
     assert.deepEqual((await db.query(
       "select kind, day::text, title, half_points, early from public.score_events where task_id = $1", [completedId],
-    )).rows, [{ kind: "completed", day: yesterday, title: "Organizar arquivos", half_points: 6, early: false }]);
+    )).rows, [{ kind: "completed", day: yesterday, title: "Organizar arquivos", half_points: 60, early: false }]);
     assert.deepEqual((await db.query(
       "select t.effort_level, e.half_points, e.day::text from public.tasks t join public.score_events e on e.task_id = t.id where t.id = $1",
       [completedWithEffort],
-    )).rows, [{ effort_level: 1, half_points: 8, day: yesterday }]);
+    )).rows, [{ effort_level: 1, half_points: 62, day: yesterday }]);
 
     for (const scheduled_on of [null, tomorrow]) {
       await assert.rejects(createTasks([{ title: "Concluída", scheduled_on, status: "completed" }]), /data de hoje ou anterior/);
@@ -344,7 +362,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     ]);
     assert.equal(finished.tasks.some((task) => task.project_id === project), false);
     assert.deepEqual(finished.scores.filter((event) => event.task_id === second).map(({ kind, half_points }) =>
-      [kind, half_points]), [["refined", 2], ["completed", 24]]);
+      [kind, half_points]), [["refined", 2], ["completed", 94]]);
     assert.equal(finished.categories.find((item) => item.id === category).in_use, true);
     assert.deepEqual((await read()).project_history, []);
     await assert.rejects(db.query("select public.ritmo_category('delete', $1)", [category]), /vinculada/);

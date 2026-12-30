@@ -1543,7 +1543,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         <p className="score-total"><strong>{total}</strong> {total === "1" ? "ponto" : "pontos"}</p>
         <p>{scores.filter((score) => score.kind === "completed").length} concluídas · {scores.filter((score) => score.kind === "refined").length} refinadas</p>
         {scores.length ? <ul className="score-list">{scores.map((score) => <li key={score.task_id + score.kind}>
-          <span>{score.title}<small>{score.kind === "refined" ? "Refinada" : score.early ? "Concluída com antecedência · 1,5× na base" : "Concluída"}</small></span>
+          <span>{score.title}<small>{score.kind === "refined" ? "Refinada" : score.early ? "Concluída com antecedência" : "Concluída"}</small></span>
           <strong>+{points.format(score.half_points / 2)}</strong>
         </li>)}</ul> : <p className="empty">As tarefas concluídas e refinadas aparecem aqui.</p>}
       </Modal>}
