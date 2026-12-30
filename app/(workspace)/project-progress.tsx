@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { projectProgress, type ProjectMilestone } from "../project-progress";
+import { formatEffort } from "../task-effort.mjs";
 
 export function ProjectProgress({ tasks, milestones, finished, celebrations, onCelebrationEnd }: {
   tasks: Parameters<typeof projectProgress>[0];
@@ -8,7 +9,7 @@ export function ProjectProgress({ tasks, milestones, finished, celebrations, onC
   celebrations: string[];
   onCelebrationEnd: (taskId: string) => void;
 }) {
-  const { completed, taskMarks, milestoneMarks, finish, position } = projectProgress(tasks, milestones, finished);
+  const { completed, estimatedMinutes, taskMarks, milestoneMarks, finish, position } = projectProgress(tasks, milestones, finished);
   const viewport = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const progress = position / finish;
@@ -33,7 +34,8 @@ export function ProjectProgress({ tasks, milestones, finished, celebrations, onC
     <header className="project-progress-heading">
       <h2 id="project-progress-heading">Progresso do projeto</h2>
       <p role="status">{completed} de {taskMarks.length} {taskMarks.length === 1 ? "tarefa concluída" : "tarefas concluídas"}
-        {finished && " · Linha de chegada cruzada"}</p>
+        {finished && " · Linha de chegada cruzada"}
+        {" · Tempo total estimado: "}{completed && !estimatedMinutes ? "sem estimativas" : formatEffort(estimatedMinutes)}</p>
     </header>
     <div ref={viewport} className="project-track-viewport" role="region" aria-label="Pista da tartaruga" tabIndex={0}>
       <div className="project-track" style={{ minWidth: finish * 20 + 48 }} aria-hidden="true">

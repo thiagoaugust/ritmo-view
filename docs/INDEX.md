@@ -14,7 +14,7 @@ Para revisar ou retomar a implementação de Treinos em sessões separadas, use 
 | Relatório por categoria ou exclusão de tarefa concluída | [Relatório por categoria](features/relatorio-categorias.md) |
 | Lista de projetos, estado, conclusão, cancelamento, engavetamento ou exclusão | [Projetos](features/projetos.md) |
 | Criar ou fechar marco de projeto, vincular ou mover tarefas | [Marcos de projeto](features/marcos-projeto.md) |
-| Pista da tartaruga, animações ou contagem visual | [Progresso de projeto](features/progresso-projeto.md) |
+| Pista da tartaruga, contagem de tarefas ou tempo total estimado | [Progresso de projeto](features/progresso-projeto.md) |
 | Básico que funciona, histórico, marcações ou notas diárias | [Hábitos](features/habitos.md) |
 | Página anual de registros bons e ruins | [Marcos e feitos](features/marcos-e-feitos.md) |
 | Prescrição e execução, biblioteca de exercícios, calendário esportivo, perfil, planejamento, avaliações, métricas de evolução e integração com agenda, projetos e hábitos | [Treinos](features/treinos.md) |

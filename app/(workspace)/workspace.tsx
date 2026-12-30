@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { agendaRange, asDate, firstDate, lastDate, reportDays, reportMonths, reportWeeks, scoreTotals, shiftDate } from "../agenda.mjs";
 import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
 import type { ProjectMilestone } from "../project-progress";
+import { effortMinutes, formatEffort } from "../task-effort.mjs";
 import { AppearanceControls } from "./appearance-controls";
 import { Habits } from "./habits";
 import { Icon, type IconName } from "./ui-icon";
@@ -74,7 +75,6 @@ type Milestone = { id: string; title: string; occurred_on: string; sentiment: "g
 type MilestoneDetail = Milestone & { description: string | null; version: number };
 
 const maxMilestoneDescription = 4000;
-const effortMinutes = [15, 30, 60, 120, 180, 240, 360, 480];
 const effortLabels = effortMinutes.map((minutes, index) => `E${index + 1} · ${formatEffort(minutes)}`);
 const points = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
@@ -104,12 +104,6 @@ const reportViews = ["week", "month", "year", "reports"] as const;
 const periodTotalLabels = { week: "Total da semana", month: "Total do mês", year: "Total do ano" };
 const projectStatuses = { not_started: "Não iniciado", in_progress: "Em andamento", completed: "Concluído", canceled: "Cancelado" };
 const milestoneSentiments = { good: "Bom", bad: "Ruim" };
-
-function formatEffort(minutes: number) {
-  if (minutes < 60) return `${minutes} min`;
-  const remainder = minutes % 60;
-  return `${Math.floor(minutes / 60)} h${remainder ? ` ${remainder} min` : ""}`;
-}
 
 function isActiveProject(project: Project) {
   return project.status === "not_started" || project.status === "in_progress";

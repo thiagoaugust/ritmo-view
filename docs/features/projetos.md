@@ -4,6 +4,8 @@
 
 **Fluxo e código.** `ProjectGrid` agrupa projetos por categoria e estado, lista concluídos separadamente do mais recente ao mais antigo e expande Engavetados. `Workspace.openProject` seleciona o detalhe, solicita o histórico via `ritmo_snapshot` e mostra lista geral, marcos e progresso. `CatalogEditor` fornece criação com categoria obrigatória e previsão opcional. [Workspace](<../../app/(workspace)/workspace.tsx>)
 
+O detalhe mostra o [tempo total estimado das tarefas concluídas](progresso-projeto.md), incluindo as vinculadas a marcos.
+
 **Dados e regras.** `projects.title/category_id/expected_on/archived_at/canceled_at/milestones_completed_on`, `tasks.project_id/status/scheduled_on` e `project_milestones.closed_on`. A view `ritmo_project_state` aplica esta precedência:
 
 1. Cancelado se `canceled_at` for preenchido.
