@@ -4,6 +4,8 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Biblioteca pessoal no menu, com cadastro de obras e ciclos, estante, histórico anual, releituras e trajetória por ano, década, categoria, autoria ou avaliação.
+
 - Tempo total estimado das tarefas concluídas no detalhe de cada projeto.
 - Pontuação de conclusão com faixas por prioridade, bônus crescente de esforço e 1 ponto por antecipação. A regra também vale para novas importações de tarefas concluídas.
 - Dias da visão semanal em ordem crescente, de segunda a domingo.

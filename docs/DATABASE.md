@@ -16,6 +16,8 @@ PostgreSQL/Supabase. Aplique [as migrações](../supabase/migrations/) na ordem 
 | `public.habits` | PK `(user_id, id)`. `title`, `started_on` |
 | `public.habit_completions` | PK `(user_id, habit_id, day)`. FK ao hábito da conta em cascata |
 | `public.habit_day_ratings` | PK `(user_id, day)`. `rating` |
+| `public.library_books` | PK `(user_id, id)`. Metadados da obra, autoria e tags em listas de texto, categoria da Biblioteca como texto, favorito, acervo, arquivamento e versão |
+| `public.library_cycles` | PK `(user_id, id)`. FK `(user_id, book_id)` com cascata. `cycle_number` único por obra e conta. Status, início, precisão e data de conclusão, página atual, avaliação, notas e versão |
 | `public.training_sessions` | PK global `id`. Prescrição, modalidade, agenda, estado, origem e versão. Na corrida, `running_type` tem valores restritos e `running_blocks` guarda uma lista JSONB validada. `active_id` corresponde a `id` enquanto a sessão está visível |
 | `public.training_executions` | PK `(user_id, session_id)`. Data, hora, duração, PSE e notas realizadas. FK à sessão ativa da mesma conta. `running_results` usa JSONB validado e `running_prescription_version` referencia o evento da versão prescrita |
 | `public.training_exercises` e `public.training_strength_templates` | PK `(user_id, id)` e versão atual. Um exercício guarda as modalidades e categorias de fortalecimento. A ficha tem modalidade própria |
@@ -43,6 +45,7 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - Perfil e planejamento ficam em tabelas privadas com RLS e sem leitura direta. As quatro RPCs derivam a conta de `auth.uid()`. A leitura de perfil retorna o conteúdo de uma versão e os metadados do histórico recente. A validação de vínculo ao planejamento vigente também roda ao reagendar ou retirar um treino da agenda.
 - Biblioteca, fichas, prescrições e séries concedem leitura à própria conta sob RLS. As escritas passam por `ritmo_save_strength_catalog` e `ritmo_training`. `ritmo_strength_history` usa os privilégios do chamador. Os vínculos de prescrição e execução conferem a conta e a sessão.
 - Recuperação, entrevistas, decisões e vínculos usam RLS e leitura da própria conta. As views de versões atuais usam `security_invoker`. `training_decision_changes` filtra por `auth.uid()` e expõe apenas os metadados dos eventos ligados à decisão. A RPC de gravação deriva a conta e grava a versão ou a decisão inteira em uma transação.
+- Obras e ciclos da Biblioteca têm leitura e edição de colunas autorizadas sob RLS. A criação passa por `ritmo_add_library_cycle`, que deriva a conta da sessão e bloqueia a obra ao atribuir o próximo número de ciclo. Apenas a obra admite exclusão direta. Os índices das chaves primárias apoiam a paginação e a chave única dos ciclos apoia a consulta à última leitura e a cascata.
 - O schema `ritmo_private` é reservado às rotinas internas. O trigger `charge_created_task` cobra criações efetivas. `check_milestone_description` limita descrições novas ou alteradas.
 
 ## Origem do esquema
@@ -59,3 +62,4 @@ As referências diretas a `auth.users` usam cascata. Marcos de projeto e marcaç
 - [Recuperação, entrevistas e decisões](../supabase/migrations/20261228000006_ritmo_training_assessments.sql).
 - [Evolução e métricas](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) acrescenta a leitura semanal de `ritmo_training_context(date, text)`. A função usa as tabelas e a recuperação vigente sob RLS, com execução restrita a `authenticated`.
 - [Integrações de Treinos](../supabase/migrations/20261228000008_ritmo_training_integrations.sql) acrescenta os vínculos opcionais de projeto e hábitos e a leitura de `habit_completions` na recuperação do contexto por intervalo.
+- [Biblioteca](../supabase/migrations/20270101000000_ritmo_library.sql) cria obras, ciclos, RLS, versões e a RPC de criação.

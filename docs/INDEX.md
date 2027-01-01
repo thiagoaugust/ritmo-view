@@ -3,6 +3,7 @@
 Escolha a linha da tarefa. Cada ficha aponta para o código e os testes. Use o [README](../README.md) para instalação e exemplos de uso.
 
 Para revisar ou retomar a implementação de Treinos em sessões separadas, use o [plano de Treinos](PLANO-TREINOS.md).
+Para retomar a Biblioteca, consulte o [plano e o registro de passagem](PLANO-BIBLIOTECA.md#registro-de-passagem).
 
 | Se a tarefa envolve | Leia |
 | --- | --- |
@@ -17,6 +18,7 @@ Para revisar ou retomar a implementação de Treinos em sessões separadas, use 
 | Pista da tartaruga, contagem de tarefas ou tempo total estimado | [Progresso de projeto](features/progresso-projeto.md) |
 | Básico que funciona, histórico, marcações ou notas diárias | [Hábitos](features/habitos.md) |
 | Página anual de registros bons e ruins | [Marcos e feitos](features/marcos-e-feitos.md) |
+| Estante pessoal, cadastro de obras, ciclos de leitura, histórico anual e releituras | [Biblioteca](features/biblioteca.md) |
 | Prescrição e execução, biblioteca de exercícios, calendário esportivo, perfil, planejamento, avaliações, métricas de evolução e integração com agenda, projetos e hábitos | [Treinos](features/treinos.md) |
 | GIFs, metadados, licenças e galeria de revisão de exercícios | [Galeria de exercícios](features/treinos.md#galeria-de-revisão-dos-exercícios) |
 | Entrevistas esportivas, prescrição pelo Codex e decisões de ajuste de treino | [Skill treinador-pessoal](../.agents/skills/treinador-pessoal/SKILL.md), [Terminal do Codex](features/treinos.md#terminal-do-codex) |

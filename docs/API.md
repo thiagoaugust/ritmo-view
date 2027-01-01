@@ -54,8 +54,15 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_save_strength_catalog`, `ritmo_strength_history` | Gravar exercícios e fichas e consultar séries por exercício | [Musculação](../supabase/migrations/20261228000004_ritmo_strength.sql), [Fortalecimento](../supabase/migrations/20261228000005_ritmo_running_strength.sql) |
 | `ritmo_save_training_assessment`, `ritmo_training_context` | Versionar recuperação e entrevistas, registrar decisões e consultar contexto esportivo por intervalo | [Avaliações](../supabase/migrations/20261228000006_ritmo_training_assessments.sql) |
 | `ritmo_training_context` com `metrics_week` | Consultar evolução semanal integrada e resultados por modalidade | [Evolução](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) |
+| `ritmo_add_library_cycle(book_id, cycle_id, cycle, book?, previous_cycle_id?)` | Cadastrar obra com primeiro ciclo ou iniciar releitura | [Biblioteca](../supabase/migrations/20270101000000_ritmo_library.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
+
+### Biblioteca pessoal
+
+A RPC recebe UUIDs gerados pelo cliente e retorna o UUID do ciclo. Para cadastro, envie o objeto `book` com `title` e os metadados opcionais, além de `cycle` com `status` e os campos da leitura. Para releitura, envie `previous_cycle_id` do último ciclo concluído ou abandonado e omita `book`. Reenvie os mesmos UUIDs em caso de falha de transporte. Um ciclo já criado para a mesma obra é devolvido sem reaplicar o pedido.
+
+O SDK lê `library_books` e `library_cycles` sob RLS. Edição, arquivamento e exclusão da obra usam filtro por `id` e `version`. A edição e o avanço rápido do ciclo usam o mesmo filtro em `library_cycles`. Um resultado vazio sinaliza registro indisponível ou versão desatualizada. As atualizações elevam a versão automaticamente. O [contrato de datas e posição](features/biblioteca.md#contrato) explica os campos que a próxima fase pode reutilizar.
 
 ### Treinos
 

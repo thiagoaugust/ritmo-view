@@ -13,6 +13,12 @@
 - As condições de encerramento, o efeito de engavetar e a data de conclusão estão em [Projetos](features/projetos.md). Para atribuição de categoria e restrição de exclusão, veja [Categorias](features/categorias.md).
 - A comparação de notas de [Hábitos](features/habitos.md) e os registros de [Marcos e feitos](features/marcos-e-feitos.md) mantêm indicadores próprios. As visões de [agenda e pontuação](features/agenda-pontuacao.md) agregam apenas eventos de tarefas.
 
+## Biblioteca
+
+- A estante usa o último ciclo criado de cada obra. Releitura cria outro ciclo, com posição, avaliação e anotações próprias.
+- O histórico usa o ano da conclusão, inclusive para uma leitura iniciada no ano anterior. Conclusão com apenas o ano integra aquele período. Conclusão sem ano aparece na trajetória e no acumulado.
+- Obras distintas usam o UUID da obra. Leituras concluídas usam o UUID de cada ciclo com status `completed`. Arquivar retira a obra da estante e mantém os dois totais. Excluir definitivamente remove a obra e seus ciclos. [Biblioteca](features/biblioteca.md)
+
 ## Treinos
 
 - Uma sessão nasce Planejada. Edição, início e reagendamento partem desse estado. Planejado e Em andamento podem passar para Não realizado ou Cancelado. Registrar ou corrigir a execução define Concluído ou Parcialmente concluído e preserva a prescrição. O dia efetivo é informado pelo usuário e deve ser de hoje ou anterior em `America/Sao_Paulo`. Valores ausentes ficam nulos e zero é um valor informado.

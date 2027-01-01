@@ -6,6 +6,6 @@
 
 **Dados e regras.** Supabase Auth gerencia `auth.users.id` e o e-mail da sessão exibido na barra lateral. O formulário exige e-mail e senha e aplica mínimo de 6 caracteres no cadastro. A autorização dos dados está em RLS e RPCs. [Permissões](../DATABASE.md#permissões)
 
-**Dependências e impactos.** O [layout do workspace](<../../app/(workspace)/layout.tsx>) protege `/`, `/marcos-e-feitos` e `/treinos` na interface. Mudanças na sessão afetam navegação, importação via Bearer e cache por usuário. Para configurar provedor e redirecionamento, veja o [README](../../README.md#configuração).
+**Dependências e impactos.** O [layout do workspace](<../../app/(workspace)/layout.tsx>) protege `/`, `/marcos-e-feitos`, `/treinos` e `/biblioteca` na interface. Mudanças na sessão afetam navegação, importação via Bearer e cache por usuário. Para configurar provedor e redirecionamento, veja o [README](../../README.md#configuração).
 
 **Teste.** Com Supabase de teste, cadastre, confirme o e-mail se exigido, entre, recarregue as rotas do workspace, saia e entre com outra conta. [test/tasks.test.mjs](../../test/tasks.test.mjs) verifica isolamento SQL. [test/task-route.test.mjs](../../test/task-route.test.mjs) verifica falhas de sessão na API simulada.

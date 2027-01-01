@@ -15,6 +15,7 @@
 | [training-library.tsx](<../app/(workspace)/treinos/training-library.tsx>) e [training-strength.tsx](<../app/(workspace)/treinos/training-strength.tsx>) | Biblioteca, fichas, prescrições de musculação e fortalecimento, séries realizadas e histórico por exercício |
 | [training-assessments.tsx](<../app/(workspace)/treinos/training-assessments.tsx>) | Atalho de recuperação na Visão geral, histórico paginado de Avaliações, formulários de recuperação e entrevista e decisões da entrevista |
 | [training-evolution.tsx](<../app/(workspace)/treinos/training-evolution.tsx>) | Navegação semanal, totais e cobertura por modalidade, recuperação, resultados esportivos e histórico por exercício |
+| [library.tsx](<../app/(workspace)/biblioteca/library.tsx>) e [library-forms.tsx](<../app/(workspace)/biblioteca/library-forms.tsx>) | Estante, histórico anual, trajetória, detalhe e formulários da Biblioteca. Usam `Modal`, `ProgressBar`, `ActionMenu` e `Loading` |
 | [app/(workspace)/project-progress.tsx](<../app/(workspace)/project-progress.tsx>) | `ProjectProgress` renderiza a pista, legenda, tempo estimado e celebrações com o cálculo de [app/project-progress.ts](../app/project-progress.ts) |
 | [app/design-tokens.css](../app/design-tokens.css) e [app/styles.css](../app/styles.css) | Temas, escalas e densidade em tokens. Shell, controles, listas, diálogos e relatórios em CSS global |
 | [ui.tsx](<../app/(workspace)/ui.tsx>) e [ui-icon.tsx](<../app/(workspace)/ui-icon.tsx>) | Menu de ações com popover, indicador de progresso, estado de carregamento e ícones |

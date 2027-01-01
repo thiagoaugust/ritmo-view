@@ -59,6 +59,7 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000007_ritmo_training_metrics.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228000008_ritmo_training_integrations.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261229000000_ritmo_task_scoring.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20270101000000_ritmo_library.sql", import.meta.url), "utf8"));
 
   await t.test("mantém a ordem das prioridades mesmo com esforço máximo e antecipação", async () => {
     const { rows } = await db.query(`

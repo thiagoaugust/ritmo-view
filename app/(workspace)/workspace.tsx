@@ -86,6 +86,7 @@ const snapshotRefreshInterval = 60_000;
 const periodCacheLifetime = 120_000;
 const milestonesPath = "/marcos-e-feitos";
 const trainingPath = "/treinos";
+const libraryPath = "/biblioteca";
 const MilestonePeriod = createContext<{ start: string; end: string; today: string } | null>(null);
 const views = {
   inbox: { label: "Entrada", icon: "inbox" },
@@ -795,12 +796,14 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const pathname = usePathname();
   const milestones = pathname === milestonesPath;
   const training = pathname === trainingPath;
+  const library = pathname === libraryPath;
+  const modulePage = training || library;
   const periodCacheKey = `ritmo:period-scores:v1:${userId}`;
   const [data, setData] = useState<Snapshot | null>(null);
   const [periodCache, setPeriodCache] = useState(() => restorePeriodCache(periodCacheKey));
   const [activeView, setView] = useState<View>("today");
   const view = milestones ? "milestones" : activeView;
-  const pageLabel = training ? "Treinos" : view === "milestones" ? "Marcos e feitos" : views[view].label;
+  const pageLabel = library ? "Biblioteca" : training ? "Treinos" : view === "milestones" ? "Marcos e feitos" : views[view].label;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -848,7 +851,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   }, [projectId]);
 
   useEffect(() => {
-    if (training) return;
+    if (modulePage) return;
     const onVisible = () => {
       if (document.visibilityState === "visible" && !writing.current &&
           Date.now() - lastSnapshotRequest.current >= snapshotRefreshInterval) void refresh();
@@ -863,7 +866,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, training]);
+  }, [refresh, modulePage]);
 
   async function write(operation: () => PromiseLike<{ error: { code: string; message: string } | null }>, message: string,
     onRefresh?: (snapshot: Snapshot) => void) {
@@ -978,7 +981,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
 
   const openEditor = useCallback((value: Editor) => { setError(""); setEditor(value); }, []);
   const projects = data?.projects ?? [];
-  const selectedProject = !training && view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
+  const selectedProject = !modulePage && view === "projects" ? projects.find((project) => project.id === projectId) : undefined;
   const projectArchived = Boolean(selectedProject?.archived_at);
   const quickProjectId = selectedProject && !projectArchived && isActiveProject(selectedProject) ? selectedProject.id : undefined;
   const projectDetailLoaded = Boolean(selectedProject && data?.history_project_id === selectedProject.id);
@@ -988,7 +991,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const deletingProject = panel === "delete-project";
   const confirmingProject = deletingProject || panel === "cancel-project";
   const annual = view === "year";
-  const taskView = !training && !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
+  const taskView = !modulePage && !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
   const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
   const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel && !focusTaskId);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
@@ -1061,7 +1064,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
     setProjectId(null);
     setProjectCelebrations([]);
     setError("");
-    if (milestones || training) router.push("/");
+    if (milestones || modulePage) router.push("/");
   }
   function closeNavigation() {
     if (!mobileNavigation) return;
@@ -1208,7 +1211,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
 
   function navButton(name: View) {
     return <button key={name} title={views[name].label}
-      aria-current={!training && view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
+      aria-current={!modulePage && view === name ? "page" : undefined} disabled={busy} onClick={() => navigate(name)}>
       <Icon name={views[name].icon} /><span className="nav-label">{views[name].label}</span>
       {name === "inbox" && inbox.length > 0 && <span className="nav-count">{inbox.length}</span>}
     </button>;
@@ -1239,12 +1242,16 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
             onNavigate={(event) => { if (busy) event.preventDefault(); else { closeNavigation(); setProjectCelebrations([]); } }}>
             <Icon name="training" /><span className="nav-label">Treinos</span>
           </Link>
+          <Link href={libraryPath} title="Biblioteca" aria-current={library ? "page" : undefined} aria-disabled={busy || undefined}
+            onNavigate={(event) => { if (busy) event.preventDefault(); else { closeNavigation(); setProjectCelebrations([]); } }}>
+            <Icon name="book" /><span className="nav-label">Biblioteca</span>
+          </Link>
           <Link href={milestonesPath} title="Marcos e feitos" aria-current={milestones ? "page" : undefined} aria-disabled={busy || undefined}
             onNavigate={(event) => { if (busy) event.preventDefault(); else { closeNavigation(); setProjectCelebrations([]); } }}>
             <Icon name="flag" /><span className="nav-label">Marcos e feitos</span>
           </Link>
           {navButton("categories")}
-          <details className="nav-reports" open={!training && !milestones && reportViews.some((name) => name === view) ? true : undefined}>
+          <details className="nav-reports" open={!modulePage && !milestones && reportViews.some((name) => name === view) ? true : undefined}>
             <summary title="Períodos e relatórios" onClick={(event) => {
               if (!sidebarCollapsed || !window.matchMedia("(min-width: 721px)").matches) return;
               event.preventDefault();
@@ -1267,7 +1274,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           <div className="workspace-location"><span>Meu espaço</span><span aria-hidden="true">/</span><strong>{pageLabel}</strong></div>
           <AppearanceControls />
         </header>
-      {training ? <main ref={main} id="main-content" tabIndex={-1} className="dashboard dashboard-wide">
+      {modulePage ? <main ref={main} id="main-content" tabIndex={-1} className="dashboard dashboard-wide">
         {error && <p className="error" role="alert">{error}</p>}
         {children}
       </main> : <main ref={main} id="main-content" tabIndex={-1}

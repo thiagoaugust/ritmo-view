@@ -462,6 +462,52 @@ button.habit-square:hover { border-color: var(--color-text); }
 .view-switch { padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); }
 .view-switch > button { box-shadow: none; border-color: transparent; background: transparent; color: var(--color-secondary); }
 .view-switch > button[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+
+.library-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
+.library-check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--field-height); }
+.library-check input { width: auto; min-height: 0; }
+.library-grid, .library-cycles, .library-timeline ol { list-style: none; margin: 0; padding: 0; }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: var(--space-4); }
+.library-card {
+  display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel); background: var(--color-surface);
+}
+.library-card-main {
+  display: grid; align-content: start; gap: var(--space-2); flex: 1; width: 100%; min-width: 0; padding: var(--space-2);
+  text-align: left; color: var(--color-text); background: transparent; border: 0; border-radius: inherit;
+}
+.library-card-main:hover { background: var(--color-hover); }
+.library-cover {
+  display: grid; place-content: center; justify-items: center; position: relative; aspect-ratio: 2 / 3; min-width: 0;
+  overflow: hidden; border-radius: var(--radius-control); background: var(--color-primary-soft); color: var(--color-primary);
+  text-align: center; padding: var(--space-2); gap: var(--space-2); overflow-wrap: anywhere;
+}
+.library-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.library-cover > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.library-card-info { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--font-caption); color: var(--color-muted); overflow-wrap: anywhere; }
+.library-card-info strong { font-size: var(--font-control); color: var(--color-text); }
+.library-favorite { color: var(--color-danger); }
+.library-card-footer { display: flex; align-items: end; justify-content: space-between; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2); }
+.library-card-footer > div:first-child { flex: 1; min-width: 0; }
+.library-position { display: grid; gap: var(--space-1); color: var(--color-secondary); font-size: var(--font-caption); }
+.library-rating { color: var(--color-warning); letter-spacing: 0.04em; white-space: nowrap; }
+.library-grid-list { grid-template-columns: 1fr; gap: var(--space-2); }
+.library-grid-list .library-card { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.library-grid-list .library-card-main { grid-template-columns: 2.5rem minmax(0, 1fr); align-items: center; }
+.library-grid-list .library-cover > span { display: none; }
+.library-grid-list .library-card-footer { padding: var(--space-2); }
+.library-counts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); color: var(--color-secondary); }
+.library-counts strong { color: var(--color-text); }
+.library-book-overview { display: grid; grid-template-columns: min(30%, 9rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-bottom: var(--space-4); }
+.library-book-overview dl div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; }
+.library-book-overview dd { margin: 0; min-width: 0; }
+.library-book-overview dt { color: var(--color-muted); }
+.library-cycles li, .library-timeline li { border-top: 1px solid var(--color-border); padding-block: var(--space-2); }
+.library-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.library-timeline li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+.library-form { display: grid; gap: var(--space-3); }
+.library-fields > summary { cursor: pointer; padding-block: var(--space-2); }
+.library-fields > label, .library-fields > div { margin-top: var(--space-2); }
 .training-day { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .training-day > .tasks + .tasks, .training-calendar .page-actions + .page-actions { margin-top: var(--space-2); }
 .training-day > .section-heading { margin-bottom: var(--space-2); }

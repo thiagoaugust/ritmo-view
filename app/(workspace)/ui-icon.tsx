@@ -13,6 +13,7 @@ const paths = {
   chart: "M4 4v16h16M9 16v-4m4 4V8m4 8V6",
   tag: "M20 13l-7 7-9-9V4h7zM8 8h.01",
   training: "M3 12h3m12 0h3M6 8h3v8H6zm9 0h3v8h-3zM9 12h6",
+  book: "M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-2-1-6-1-9 1zm0 0v14",
   flag: "M5 21V4m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2",
   arrow: "M5 12h14m-6-6 6 6-6 6",

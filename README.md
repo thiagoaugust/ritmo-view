@@ -6,6 +6,8 @@ Gerenciador pessoal de tarefas com Entrada, Hoje, Semana, Mês e Ano. Semana, M�
 
 Em [Treinos](docs/features/treinos.md), consulte a agenda esportiva, prescreva corridas, musculação e fortalecimento para corrida, cadastre exercícios e fichas na biblioteca e registre as execuções. Use o perfil esportivo e o planejamento para organizar disponibilidade, objetivos, provas e ciclos. Em Evolução, acompanhe a aderência, a carga interna e os resultados semanais de cada modalidade.
 
+Na [Biblioteca](docs/features/biblioteca.md), organize sua estante, atualize as leituras em andamento e acompanhe o histórico de conclusões e releituras.
+
 Abra o treino original por **Hoje** ou **Consultar data**. O calendário esportivo inclui tarefas agendadas e destaca coincidências de horário. Vincule um objetivo a um projeto no Planejamento e consulte as marcações de sono e hidratação na recuperação.
 Em Avaliações, acompanhe a recuperação diária, revise entrevistas e consulte as decisões sobre o plano.
 
