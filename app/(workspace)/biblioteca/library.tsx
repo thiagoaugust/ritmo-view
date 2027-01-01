@@ -78,11 +78,13 @@ function Rating({ value }: { value: number }) {
 }
 
 function Position({ book, cycle }: Reading) {
-  const { unit, position, total } = positionOf({ book, cycle });
-  if (position === null) return null;
+  const { unit, position, total, percent } = positionOf({ book, cycle });
+  if (position === null) return unit === "pages" && total !== null
+    ? <span className="library-position">{total} {total === 1 ? "página" : "páginas"}</span> : null;
   const label = unit === "pages" ? `Página ${position}` : unit === "percent" ? `${position}% do áudio` : `${position} min de áudio`;
   return <div className="library-position">
-    <span>{label}{total !== null && unit !== "percent" ? ` de ${total}` : ""}</span>
+    <span>{label}{total !== null && unit !== "percent" ? ` de ${total}` : ""}
+      {unit === "pages" && percent !== null && ` · ${metricNumber(percent)}%`}</span>
     {total !== null && <ProgressBar value={Math.min(position, total)} total={total}
       label={unit === "pages" ? "Progresso em páginas" : "Progresso no audiolivro"} />}
   </div>;
@@ -93,7 +95,7 @@ function CycleSessions({ reading, sessions, today }: { reading: Reading; session
   const totals = sessionTotals(sessions);
   return <>
     <dl className="library-highlights">
-      {percent !== null && <div><dt>Percentual concluído</dt><dd>{metricNumber(percent)}%</dd></div>}
+      {unit !== "pages" && percent !== null && <div><dt>Percentual concluído</dt><dd>{metricNumber(percent)}%</dd></div>}
       {remaining !== null && <div><dt>Avanço restante</dt><dd>{metricNumber(remaining)} {unitLabels[unit]}</dd></div>}
       {average !== null && <div><dt>Média por sessão</dt><dd>{metricNumber(average)} {unitLabels[unit]}</dd></div>}
       {speed !== null && <div><dt>Velocidade média</dt><dd>{metricNumber(speed)} {unitLabels[unit]} por hora</dd></div>}

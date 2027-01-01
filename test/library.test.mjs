@@ -208,11 +208,15 @@ test("metas e estatísticas usam datas de origem e excluem avanço rápido e áu
   assert.equal(goalProgress(2024, current.totals, targets, "2025-01-01")[0].pace, null);
 
   const reading = { book, cycle: { ...cycle, status: "reading" } };
+  for (const [position, percent] of [[null, null], [0, 0], [75, 62.5], [120, 100], [121, 100]]) {
+    assert.equal(positionOf({ book, cycle: { position } }).percent, percent);
+  }
+  assert.equal(positionOf({ ...reading, book: { ...book, pages: null } }).percent, null);
   const partial = cycleProgress(reading, january, "2024-01-06");
   assert.deepEqual(partial, { unit: "pages", remaining: 30, percent: 75, average: 5, speed: 40 / 3, estimate: null });
   assert.equal(cycleProgress(reading, [december, ...january], "2024-01-06").estimate, "2024-01-09");
   const audio = { book: { format: "audiobook", audio_minutes: 120 }, cycle: { audio_unit: "minutes", audio_position: 30 } };
-  assert.deepEqual(positionOf(audio, "percent"), { unit: "percent", position: 25, total: 100 });
+  assert.deepEqual(positionOf(audio, "percent"), { unit: "percent", position: 25, total: 100, percent: 25 });
   assert.equal(cycleProgress(audio, [session("2024-01-02", 0, 30, 15, "minutes")], "2024-01-06").speed, 120);
   assert.equal(cycleProgress({ ...audio, book: { format: "audiobook", audio_minutes: null } }, [], "2024-01-06").percent, null);
 });

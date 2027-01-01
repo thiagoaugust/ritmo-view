@@ -1,6 +1,8 @@
 # Biblioteca
 
-Abra **Biblioteca** no menu do Ritmo ou acesse `/biblioteca`. Para cadastrar, informe título e status. Expanda **Dados da obra** para autoria, capa por URL HTTPS, ISBN, editora, páginas, formato e outros metadados. A estante oferece prateleiras por status e favoritos, lista compacta, busca e filtros. Quando a URL está vazia ou indisponível, a obra ganha uma capa com o próprio título.
+Abra **Biblioteca** no menu do Ritmo ou acesse `/biblioteca`. Para cadastrar, informe título e status. Expanda **Dados da obra** para autoria, capa por URL HTTPS, ISBN, editora, formato e outros metadados. A estante oferece prateleiras por status e favoritos, lista compacta, busca e filtros. Quando a URL está vazia ou indisponível, a obra ganha uma capa com o próprio título.
+
+Preencha **Total de páginas** abaixo do título ao cadastrar ou em **Editar obra**. Informe a página atual pelo **Avanço rápido** ou registre uma sessão. A estante e o detalhe mostram o progresso de cada leitura, por exemplo, **Página 75 de 120 · 62,5%**. O percentual só aparece quando o total e a posição são conhecidos.
 
 Use o menu do card para iniciar, pausar, retomar, concluir, alterar status ou registrar avanço rápido. A abertura de um ciclo e a conclusão sugerem a data atual de São Paulo. A conclusão aceita dia, ano ou ano desconhecido. No detalhe, revise os metadados da obra e os dados de cada leitura. **Iniciar releitura** abre outro ciclo após concluir ou abandonar o anterior.
 

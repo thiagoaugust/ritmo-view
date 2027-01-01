@@ -83,6 +83,7 @@ function IsbnLookup() {
 export function BookForm({ book }: { book?: BookFields }) {
   return <>
     <label>Título<input name="title" required maxLength={240} defaultValue={book?.title} /></label>
+    <label>Total de páginas<input name="pages" type="number" min={1} max={1000000} defaultValue={book?.pages ?? ""} /></label>
     <details className="library-fields" open={book ? true : undefined}>
       <summary>Dados da obra</summary>
       <label>Subtítulo<input name="subtitle" maxLength={240} defaultValue={book?.subtitle ?? ""} /></label>
@@ -92,7 +93,6 @@ export function BookForm({ book }: { book?: BookFields }) {
         <label>ISBN<input name="isbn" maxLength={32} defaultValue={book?.isbn ?? ""} /></label>
         <label>Editora<input name="publisher" maxLength={160} defaultValue={book?.publisher ?? ""} /></label>
         <label>Ano de publicação<input name="publication_year" type="number" min={1} max={9999} defaultValue={book?.publication_year ?? ""} /></label>
-        <label>Páginas<input name="pages" type="number" min={1} max={1000000} defaultValue={book?.pages ?? ""} /></label>
         <label>Duração total do audiolivro (min)<input name="audio_minutes" type="number" min={1} max={1000000} defaultValue={book?.audio_minutes ?? ""} /></label>
         <label>Categoria<input name="category" maxLength={120} defaultValue={book?.category ?? ""} /></label>
         <label>Idioma<input name="language" maxLength={80} defaultValue={book?.language ?? ""} /></label>

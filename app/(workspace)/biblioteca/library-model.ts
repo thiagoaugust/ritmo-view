@@ -114,7 +114,8 @@ export function positionOf({ book, cycle }: Reading, unit: Unit = book.format ==
   const source = unit === "pages" ? cycle.position : cycle.audio_position;
   const position = unit === "pages" || cycle.audio_unit === unit ? source
     : source !== null && book.audio_minutes ? Math.round(source * (unit === "percent" ? 100 / book.audio_minutes : book.audio_minutes / 100)) : null;
-  return { unit, position, total };
+  const percent = total === null || position === null ? null : Math.min(100, 100 * position / total);
+  return { unit, position, total, percent };
 }
 
 const dayMillis = 86_400_000;
@@ -134,9 +135,8 @@ export function sessionTotals(sessions: Session[]) {
 }
 
 export function cycleProgress(reading: Reading, sessions: Session[], today: string) {
-  const { unit, position, total } = positionOf(reading);
+  const { unit, position, total, percent } = positionOf(reading);
   const remaining = total === null || position === null ? null : Math.max(0, total - position);
-  const percent = total === null || position === null ? null : Math.min(100, 100 * position / total);
   const comparable = sessions.filter((session) => session.unit === unit);
   const moved = comparable.reduce((sum, session) => sum + advance(session), 0);
   const minutes = sessionTotals(comparable).minutes;
