@@ -9,7 +9,7 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 | [app/(workspace)/page.tsx](<../app/(workspace)/page.tsx>) | Rota `/`. `Home` retorna `null` e a interface vem do layout |
 | [app/(workspace)/marcos-e-feitos/page.tsx](<../app/(workspace)/marcos-e-feitos/page.tsx>) | Rota `/marcos-e-feitos`, com metadados próprios e `Milestones` |
 | [app/(workspace)/treinos/](<../app/(workspace)/treinos/>) | Rota `/treinos`, com visões esportivas, detalhe e registro da execução |
-| [app/(workspace)/biblioteca/](<../app/(workspace)/biblioteca/>) | Rota `/biblioteca`, com estante, detalhes e histórico de leitura |
+| [app/(workspace)/biblioteca/](<../app/(workspace)/biblioteca/>) | Rota `/biblioteca`, com estante, detalhes, sessões, metas e recortes de leitura |
 | [app/(workspace)/workspace.tsx](<../app/(workspace)/workspace.tsx>) | Fronteira `"use client"`. Sessão, shell, navegação, estado e fluxos de tarefas, projetos, categorias, relatórios e registros |
 | [app/(workspace)/supabase.ts](<../app/(workspace)/supabase.ts>) | Cliente Supabase compartilhado pela sessão do shell e pelas consultas de Treinos e Biblioteca |
 | [app/(workspace)/](<../app/(workspace)/>) | Componentes de hábitos, progresso e modal usados pelo shell |
@@ -29,4 +29,4 @@ Ritmo é uma aplicação pessoal em Next.js App Router, React e TypeScript com C
 - Avaliações consulta as versões atuais de recuperação e entrevistas por data e carrega o detalhe selecionado. `ritmo_save_training_assessment` grava revisões e executa ajustes de treino junto com a decisão. `ritmo_training_context` reúne as leituras para um intervalo com paginação de treinos e recuperação.
 - Evolução chama `ritmo_training_context` com `metrics_week` e `metrics_modality`. O banco agrega a semana em uma consulta somente de leitura sob RLS. O terminal instalado chama a mesma operação. O histórico completo por exercício reutiliza a consulta paginada da Biblioteca.
 - Hoje e Consultar data usam a mesma consulta paginada de sessões da agenda esportiva, em uma leitura independente de `ritmo_snapshot`. O link por UUID abre `TrainingDetail`. O calendário lê as tarefas abertas da conta no período e compara os horários com as sessões do mesmo dia.
-- [Biblioteca](features/biblioteca.md) usa a sessão do shell e carrega obras e ciclos em páginas ordenadas por ID. A estante e os recortes históricos são derivados em memória. Depois de gravar, o módulo consulta novamente as tabelas sob RLS.
+- [Biblioteca](features/biblioteca.md) usa a sessão do shell e carrega obras, ciclos e sessões em páginas ordenadas por ID, e metas ordenadas por ano. A estante e os recortes estatísticos são derivados em memória a partir dos mesmos registros. Depois de gravar, o módulo consulta novamente as tabelas sob RLS.

@@ -17,7 +17,10 @@
 
 - A estante usa o último ciclo criado de cada obra. Releitura cria outro ciclo, com posição, avaliação e anotações próprias.
 - O histórico usa o ano da conclusão, inclusive para uma leitura iniciada no ano anterior. Conclusão com apenas o ano integra aquele período. Conclusão sem ano aparece na trajetória e no acumulado.
-- Obras distintas usam o UUID da obra. Leituras concluídas usam o UUID de cada ciclo com status `completed`. Arquivar retira a obra da estante e mantém os dois totais. Excluir definitivamente remove a obra e seus ciclos. [Biblioteca](features/biblioteca.md)
+- A meta de livros conta o UUID distinto da obra dentro do ano. Leituras concluídas e páginas das obras concluídas usam cada ciclo com status `completed`. O total de páginas das obras usa o número de páginas do catálogo por conclusão. A média mensal é o total de conclusões dividido por 12. Conclusões com apenas ano entram nessa média e ficam sem mês no detalhamento.
+- Sessões usam a própria data para todos os cortes anuais e mensais. Páginas registradas somam a diferença entre posições das sessões em páginas, horas somam a duração real de todas as sessões, e dias contam datas distintas. O avanço rápido altera somente o marcador. A remoção definitiva da obra apaga ciclos e sessões. O arquivamento mantém os registros e indicadores.
+- A sessão atualiza o marcador do ciclo com a posição final se sua data for igual ou posterior à última sessão do ciclo. Uma sessão mais antiga entra nas métricas e preserva a posição atual. Em empates de data, a última sessão gravada define o marcador.
+- Percentual e quantidade restante usam a posição atual e o total conhecido na unidade corrente. Média por sessão e velocidade por hora usam somente sessões dessa unidade. Para leituras em andamento com posição restante conhecida e avanço em pelo menos duas datas distintas na mesma unidade, a estimativa aplica ao restante o ritmo médio por dia do intervalo observado. O ritmo necessário para uma meta divide o restante pelos dias até o fim do ano, incluindo hoje, e exibe o equivalente semanal. [Biblioteca](features/biblioteca.md)
 
 ## Treinos
 

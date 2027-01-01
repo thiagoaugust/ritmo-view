@@ -54,7 +54,8 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_save_strength_catalog`, `ritmo_strength_history` | Gravar exercícios e fichas e consultar séries por exercício | [Musculação](../supabase/migrations/20261228000004_ritmo_strength.sql), [Fortalecimento](../supabase/migrations/20261228000005_ritmo_running_strength.sql) |
 | `ritmo_save_training_assessment`, `ritmo_training_context` | Versionar recuperação e entrevistas, registrar decisões e consultar contexto esportivo por intervalo | [Avaliações](../supabase/migrations/20261228000006_ritmo_training_assessments.sql) |
 | `ritmo_training_context` com `metrics_week` | Consultar evolução semanal integrada e resultados por modalidade | [Evolução](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) |
-| `ritmo_add_library_cycle(book_id, cycle_id, cycle, book?, previous_cycle_id?)` | Cadastrar obra com primeiro ciclo ou iniciar releitura | [Biblioteca](../supabase/migrations/20270101000000_ritmo_library.sql) |
+| `ritmo_add_library_cycle(book_id, cycle_id, cycle, book?, previous_cycle_id?)` | Cadastrar obra com primeiro ciclo ou iniciar releitura | [Sessões e metas da Biblioteca](../supabase/migrations/20270101000001_ritmo_library_sessions.sql) |
+| `ritmo_add_library_session(book_id, cycle_id, session_id, expected_version, entry)` | Registrar sessão e atualizar a posição do ciclo em uma transação | [Sessões e metas da Biblioteca](../supabase/migrations/20270101000001_ritmo_library_sessions.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
 
@@ -62,7 +63,11 @@ Consultas diretas usam `score_events` no relatório de período e `tasks` no rel
 
 A RPC recebe UUIDs gerados pelo cliente e retorna o UUID do ciclo. Para cadastro, envie o objeto `book` com `title` e os metadados opcionais, além de `cycle` com `status` e os campos da leitura. Para releitura, envie `previous_cycle_id` do último ciclo concluído ou abandonado e omita `book`. Reenvie os mesmos UUIDs em caso de falha de transporte. Um ciclo já criado para a mesma obra é devolvido sem reaplicar o pedido.
 
-O SDK lê `library_books` e `library_cycles` sob RLS. Edição, arquivamento e exclusão da obra usam filtro por `id` e `version`. A edição e o avanço rápido do ciclo usam o mesmo filtro em `library_cycles`. Um resultado vazio sinaliza registro indisponível ou versão desatualizada. As atualizações elevam a versão automaticamente. O [contrato de datas e posição](features/biblioteca.md#contrato) explica os campos que a próxima fase pode reutilizar.
+O SDK lê `library_books`, `library_cycles`, `library_sessions` e `library_goals` sob RLS. Edição, arquivamento e exclusão da obra usam filtro por `id` e `version`. A edição e o avanço rápido do ciclo usam o mesmo filtro em `library_cycles`. O cadastro da obra também aceita `book.audio_minutes` como duração total em minutos. Um resultado vazio em uma edição sinaliza registro indisponível ou versão desatualizada.
+
+Em `ritmo_add_library_session`, envie `session_id` gerado no cliente, os UUIDs da obra e do ciclo e a versão atual do ciclo em `expected_version`. `entry` contém `read_on` (`YYYY-MM-DD` até hoje em São Paulo), `unit` (`pages`, `minutes` ou `percent`), `start_position`, `end_position` (inteiros em ordem crescente, podendo ser iguais), `duration_minutes` (1 a 1.440) e `notes` opcional (até 4.000 caracteres). O retorno é o UUID da sessão. Reenvie o mesmo UUID após falha de transporte. Um reenvio para a mesma obra e ciclo devolve a sessão existente sem registrar tempo nem alterar posição novamente. Uma versão desatualizada em uma sessão nova retorna `40001`.
+
+Crie metas com `year` e valores opcionais `books`, `pages`, `hours` (até uma casa decimal) e `days`. Edite com filtro por `year` e `version`, enviando `null` para limpar uma meta. O banco identifica a conta pela sessão e incrementa a versão após edição. O [contrato da Biblioteca](features/biblioteca.md#contrato) descreve as unidades reaproveitáveis.
 
 ### Treinos
 

@@ -76,6 +76,10 @@ A rota `/biblioteca` monta [Library](<../app/(workspace)/biblioteca/library.tsx>
 
 **Passagem.** Registrar o contrato de criação da sessão, como derivar métricas e atualizar a posição, as unidades de progresso e os pontos de entrada para criar uma sessão após concluir uma tarefa.
 
+A migração [20270101000001_ritmo_library_sessions.sql](../supabase/migrations/20270101000001_ritmo_library_sessions.sql) acrescenta `library_sessions`, `library_goals` e os campos de áudio. A RPC `ritmo_add_library_session(book_id, cycle_id, session_id, expected_version, entry)` recebe o UUID da sessão gerado no cliente e atualiza o marcador na mesma transação. Sessões retroativas anteriores à última sessão do ciclo preservam o marcador. O reenvio com o mesmo UUID para a mesma obra e ciclo mantém o registro inicial. Consulte [API](API.md#biblioteca-pessoal), [unidades](features/biblioteca.md#contrato) e [fórmulas](BUSINESS_RULES.md#biblioteca).
+
+Para o fluxo de tarefas na fase 3, a rota da Biblioteca usa `addSession({ book, cycle })` para montar o modo `session` em [library.tsx](<../app/(workspace)/biblioteca/library.tsx>). Reaproveite `ProgressFields` e `readSession` de [library-forms.tsx](<../app/(workspace)/biblioteca/library-forms.tsx>) com a mesma RPC e a versão atual do ciclo. A fase 3 liga esse ponto ao fluxo de conclusão em `completeTask` do shell, mantendo o UUID da sessão em tentativas da mesma gravação.
+
 ## Fase 3 — Anotações, capas e integrações
 
 **Entrega.** Conhecimento por leitura, capas enviadas pelo usuário e ligação da Biblioteca com Tarefas e Marcos e feitos.
@@ -106,7 +110,7 @@ Preencha a linha da fase ao entregá-la. Registre decisões de contrato na seç�
 | Fase | Branch ou commit | Arquivos, migrações e contratos | Verificações e resultado | Pendências |
 | --- | --- | --- | --- | --- |
 | 1 | `biblioteca-fase-1` | [Ficha e contrato](features/biblioteca.md#contrato), [migração](../supabase/migrations/20270101000000_ritmo_library.sql), rota `/biblioteca` e [testes](../test/library.test.mjs). Base confirmada em `1fb1840`. | `npm.cmd test -- "test/*.test.mjs"` (64 passaram), `npm.cmd run typecheck` e `npm.cmd run build` (passaram). Aceite em Chromium sobre a aplicação compilada e a migração em PGlite. Dois papéis autenticados exercitaram RLS, escritas e FK composta no banco. | Repetir o aceite de integração com Auth e PostgREST de um Supabase de teste. O aceite local simulou essas duas interfaces. |
-| 2 | A preencher | | | |
+| 2 | `biblioteca-fase-2` | [Migração de sessões, metas e áudio](../supabase/migrations/20270101000001_ritmo_library_sessions.sql), [contrato](features/biblioteca.md#contrato), Visão geral, Histórico anual, Estatísticas e trajetória na rota `/biblioteca`. Dependência confirmada em `88d44c7`. | `npm.cmd test -- "test/*.test.mjs"` (66 passaram), `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` passaram. Aceite em Chromium sobre a aplicação compilada, com Auth e PostgREST simulados e escritas em PGlite. | Repetir o aceite com Auth e PostgREST de um Supabase de teste. |
 | 3 | A preencher | | | |
 | 4 | A preencher | | | |
 
@@ -116,3 +120,11 @@ Preencha a linha da fase ao entregá-la. Registre decisões de contrato na seç�
 - No histórico de 2010, conferi uma obra distinta e duas conclusões da mesma obra. Na trajetória, conferi dois títulos distintos, três ciclos concluídos, agrupamentos, linha do tempo e Ano desconhecido. A data, a posição, a avaliação e as anotações do primeiro ciclo foram preservadas. O arquivamento retirou a obra da estante ativa e manteve os totais. O navegador exercitou o cancelamento da exclusão e o teste SQL verificou a cascata da exclusão efetiva.
 - Em PGlite, testei rollback do cadastro inválido, reenvio do mesmo UUID, edição desatualizada, leitura e escrita isoladas, vínculo proibido pela RPC e pela FK, e acesso anônimo recusado. A suíte principal aplicou a migração na sequência das anteriores, com dados preexistentes.
 - Em Chromium, conferi estante preenchida e formulário em 390 px nos temas Dia e Noite, navegação pelo menu, abertura por Enter, fechamento por Escape, restauração de foco e tentativa de recarregar após falha.
+
+### Aceite local da fase 2
+
+- Pelo menu principal, registrei sessões em dezembro e janeiro no mesmo ciclo e duas sessões no mesmo dia. Conferi dias únicos, páginas e horas pela data da sessão. Depois usei avanço rápido pela Visão geral e conferi que a meta de páginas ficou igual. Apliquei e editei metas pelos formulários.
+- Concluí duas leituras da mesma obra no mesmo ano, uma com dia exato e outra com apenas o ano. A meta contou uma obra, o histórico contou duas conclusões e a distribuição mensal manteve a segunda sem mês. Registrei uma conclusão sem ano, conferi sua presença na trajetória e comparei dezembro com janeiro pelos totais anuais.
+- No detalhe, conferi a mensagem de dados insuficientes para previsão. No audiolivro, registrei uma sessão em minutos de áudio e outra em percentual. Conferi a conversão sugerida com a duração total conhecida, o tempo efetivo e a exclusão das sessões de áudio da meta de páginas.
+- Em PGlite, apliquei a migração sobre dados da fase 1. Testei isolamento de sessões e metas entre usuários, acesso anônimo recusado, vínculo composto, rollback, reenvio, versão desatualizada, posição preservada com sessão anterior, arquivamento, cascata e cálculo de previsão com dados suficientes.
+- Em Chromium, conferi duas contas com dados separados, formulário e comparação em 390 px, temas Dia e Noite, Enter, Escape, restauração de foco e nova tentativa após erro de consulta.

@@ -5,14 +5,15 @@ import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { ActionMenu, Loading, ProgressBar } from "../ui";
 import { Icon } from "../ui-icon";
-import { BookForm, CycleForm, PositionField, readBook, readCycle } from "./library-forms";
+import { BookForm, CycleForm, GoalForm, ProgressFields, readBook, readCycle, readGoal, readPosition, readSession } from "./library-forms";
 import {
-  completionLabel, completionOrder, completionYear, dateLabel, formats, groupReadings,
-  localToday, readingCounts, readingYear, searchText, statuses,
-  type Book, type Cycle, type GroupBy, type Reading, type Status,
+  annualStats, completionLabel, completionOrder, completionYear, cycleProgress, dateLabel, formats, groupReadings,
+  libraryTotals, localToday, positionOf, readingYear, searchText, sessionTotals, statuses, unitLabels,
+  type Book, type Cycle, type Goal, type GroupBy, type Reading, type Session, type Status,
 } from "./library-model";
+import { AnnualComparison, CategoryStats, Goals, LifetimeHighlights, metricNumber, MonthlyStats, TotalMetrics } from "./library-stats";
 
-const areas = { shelf: "Minha estante", annual: "Histórico anual", lifetime: "Minha vida em livros" };
+const areas = { shelf: "Minha estante", overview: "Visão geral", annual: "Histórico anual", stats: "Estatísticas", lifetime: "Minha vida em livros" };
 const shelves = {
   reading: "Leitura atual", want: "Próximas leituras", paused: "Pausados", completed: "Concluídos",
   favorite: "Favoritos", abandoned: "Abandonados",
@@ -23,19 +24,22 @@ const orderLabels = {
   added: "Cadastro recente", completed: "Conclusão recente",
 };
 
-type Data = { books: Book[]; cycles: Cycle[] };
+type Data = { books: Book[]; cycles: Cycle[]; sessions: Session[]; goals: Goal[] };
 type Editor =
   | { mode: "new"; bookId: string; cycleId: string }
+  | { mode: "goal"; year: number; goal?: Goal }
   | { mode: "detail" | "book" | "delete"; book: Book }
   | { mode: "cycle" | "position"; book: Book; cycle: Cycle; target?: Status }
-  | { mode: "reread"; book: Book; cycle: Cycle; cycleId: string };
+  | { mode: "reread"; book: Book; cycle: Cycle; cycleId: string }
+  | { mode: "session"; book: Book; cycle: Cycle; sessionId: string };
 type Result = { data: unknown; error: { code: string; message: string } | null };
 
-async function readAll<Row>(table: "library_books" | "library_cycles", signal: AbortSignal) {
+async function readAll<Row>(table: "library_books" | "library_cycles" | "library_sessions" | "library_goals", signal: AbortSignal) {
   const rows: Row[] = [];
   const pageSize = 200;
   for (let offset = 0; ; offset += pageSize) {
-    const response = await supabase!.from(table).select("*").order("id").range(offset, offset + pageSize - 1).abortSignal(signal);
+    const response = await supabase!.from(table).select("*").order(table === "library_goals" ? "year" : "id")
+      .range(offset, offset + pageSize - 1).abortSignal(signal);
     if (response.error) throw response.error;
     rows.push(...response.data as Row[]);
     if (response.data.length < pageSize) return rows;
@@ -58,30 +62,52 @@ function Rating({ value }: { value: number }) {
 }
 
 function Position({ book, cycle }: Reading) {
-  if (cycle.position === null) return null;
+  const { unit, position, total } = positionOf({ book, cycle });
+  if (position === null) return null;
+  const label = unit === "pages" ? `Página ${position}` : unit === "percent" ? `${position}% do áudio` : `${position} min de áudio`;
   return <div className="library-position">
-    {book.pages ? <>
-      <span>Página {cycle.position} de {book.pages}</span>
-      <ProgressBar value={cycle.position} total={book.pages} label="Progresso em páginas" />
-    </> : <span>Página {cycle.position}</span>}
+    <span>{label}{total !== null && unit !== "percent" ? ` de ${total}` : ""}</span>
+    {total !== null && <ProgressBar value={Math.min(position, total)} total={total}
+      label={unit === "pages" ? "Progresso em páginas" : "Progresso no audiolivro"} />}
   </div>;
 }
 
-function Counts({ readings }: { readings: Reading[] }) {
-  const totals = readingCounts(readings);
-  return <p className="library-counts">
-    <span><strong>{totals.books}</strong> {totals.books === 1 ? "obra distinta" : "obras distintas"}</span>
-    <span><strong>{totals.cycles}</strong> {totals.cycles === 1 ? "ciclo concluído" : "ciclos concluídos"}</span>
-  </p>;
+function CycleSessions({ reading, sessions, today }: { reading: Reading; sessions: Session[]; today: string }) {
+  const { unit, percent, remaining, average, speed, estimate } = cycleProgress(reading, sessions, today);
+  const totals = sessionTotals(sessions);
+  return <>
+    <dl className="library-highlights">
+      {percent !== null && <div><dt>Percentual concluído</dt><dd>{metricNumber(percent)}%</dd></div>}
+      {remaining !== null && <div><dt>Avanço restante</dt><dd>{metricNumber(remaining)} {unitLabels[unit]}</dd></div>}
+      {average !== null && <div><dt>Média por sessão</dt><dd>{metricNumber(average)} {unitLabels[unit]}</dd></div>}
+      {speed !== null && <div><dt>Velocidade média</dt><dd>{metricNumber(speed)} {unitLabels[unit]} por hora</dd></div>}
+      {reading.cycle.status === "reading" && <div><dt>Estimativa de conclusão</dt>
+        <dd>{estimate ? <time dateTime={estimate}>{dateLabel(estimate)}</time> : "Dados insuficientes para estimar."}</dd></div>}
+    </dl>
+    <h5>Sessões de leitura</h5>
+    {sessions.length ? <>
+      <p>{metricNumber(totals.pages)} páginas registradas · {metricNumber(totals.minutes)} min efetivos</p>
+      <ul className="library-sessions">
+        {sessions.map((session) => <li key={session.id}>
+          <time dateTime={session.read_on}>{dateLabel(session.read_on)}</time>
+          {" · "}{session.start_position} → {session.end_position} {session.unit === "percent" ? "%" : unitLabels[session.unit]}
+          {" · "}{session.duration_minutes} min efetivos
+          {session.notes && <p className="library-notes">{session.notes}</p>}
+        </li>)}
+      </ul>
+    </> : <p className="empty">Nenhuma sessão registrada para esta leitura.</p>}
+  </>;
 }
 
-function BookDetails({ book, cycles, open, archive, disabled }: {
-  book: Book; cycles: Cycle[]; open: (editor: Editor) => void; archive: () => void; disabled: boolean;
+function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, archive, disabled }: {
+  book: Book; cycles: Cycle[]; sessionsByCycle: Map<string, Session[]>; today: string; open: (editor: Editor) => void;
+  addSession: (reading: Reading) => void; archive: () => void; disabled: boolean;
 }) {
   const current = cycles[0];
   const fields = [
     ["Autoria", book.authors.join(", ")], ["ISBN", book.isbn], ["Editora", book.publisher],
-    ["Ano de publicação", book.publication_year], ["Páginas", book.pages], ["Categoria", book.category], ["Tags", book.tags.join(", ")],
+    ["Ano de publicação", book.publication_year], ["Páginas", book.pages], ["Duração total (min)", book.audio_minutes],
+    ["Categoria", book.category], ["Tags", book.tags.join(", ")],
     ["Idioma", book.language], ["Formato", book.format && formats[book.format]], ["Acervo pessoal", book.owned ? "Sim" : "Não"],
     ["Favorito", book.favorite ? "Sim" : "Não"], ["Cadastro", dateLabel(book.created_at.slice(0, 10))],
   ];
@@ -113,9 +139,14 @@ function BookDetails({ book, cycles, open, archive, disabled }: {
           <Position book={book} cycle={cycle} />
           {cycle.rating && <Rating value={cycle.rating} />}
           {cycle.notes && <p className="library-notes">{cycle.notes}</p>}
-          <button className="text-button" disabled={disabled} onClick={() => open({ mode: "cycle", book, cycle })}>
-            Editar leitura {cycle.cycle_number}
-          </button>
+          <div className="page-actions">
+            <button className="text-button" disabled={disabled} onClick={() => open({ mode: "cycle", book, cycle })}>
+              Editar leitura {cycle.cycle_number}
+            </button>
+            {!book.archived_at && <button className="secondary" disabled={disabled}
+              onClick={() => addSession({ book, cycle })}>Registrar sessão</button>}
+          </div>
+          <CycleSessions reading={{ book, cycle }} sessions={sessionsByCycle.get(cycle.id) ?? []} today={today} />
         </li>)}
       </ol>
     </section>
@@ -124,6 +155,7 @@ function BookDetails({ book, cycles, open, archive, disabled }: {
 
 export function Library() {
   const today = localToday();
+  const currentYear = Number(today.slice(0, 4));
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -143,7 +175,8 @@ export function Library() {
   const [favorites, setFavorites] = useState(false);
   const [filterYear, setFilterYear] = useState("");
   const [order, setOrder] = useState<keyof typeof orderLabels>("title");
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [year, setYear] = useState(currentYear);
+  const [compareYear, setCompareYear] = useState(currentYear - 1);
   const [groupBy, setGroupBy] = useState<GroupBy>("year");
 
   function reload() {
@@ -156,9 +189,10 @@ export function Library() {
     const controller = new AbortController();
     void Promise.all([
       readAll<Book>("library_books", controller.signal), readAll<Cycle>("library_cycles", controller.signal),
-    ]).then(([books, cycles]) => {
+      readAll<Session>("library_sessions", controller.signal), readAll<Goal>("library_goals", controller.signal),
+    ]).then(([books, cycles, sessions, goals]) => {
       if (controller.signal.aborted) return;
-      setData({ books, cycles });
+      setData({ books, cycles, sessions, goals });
       setLoading(false);
     }, () => {
       if (controller.signal.aborted) return;
@@ -181,10 +215,20 @@ export function Library() {
     const book = books.get(cycle.book_id);
     return book && cycle.status === "completed" ? [{ book, cycle }] : [];
   }).sort(completionOrder);
-  const period = readings.filter(({ cycle }) => completionYear(cycle) === year);
+  const sessions = data?.sessions ?? [];
+  const sessionsByCycle = new Map<string, Session[]>();
+  for (const session of sessions) {
+    const group = sessionsByCycle.get(session.cycle_id) ?? [];
+    group.push(session);
+    sessionsByCycle.set(session.cycle_id, group);
+  }
+  for (const group of sessionsByCycle.values()) group.sort((a, b) => b.read_on.localeCompare(a.read_on));
+  const annual = annualStats(year, readings, sessions);
   const known = readings.filter(({ cycle }) => completionYear(cycle) !== null);
   const unknown = readings.filter(({ cycle }) => completionYear(cycle) === null);
-  const years = [...new Set([year, Number(today.slice(0, 4)), ...known.map(({ cycle }) => completionYear(cycle)!)])].sort((a, b) => b - a);
+  const years = [...new Set([year, currentYear, currentYear - 1, ...known.map(({ cycle }) => completionYear(cycle)!),
+    ...sessions.map(({ read_on }) => Number(read_on.slice(0, 4))), ...(data?.goals ?? []).map((goal) => goal.year)])].sort((a, b) => b - a);
+  const comparison = year === compareYear ? years.find((value) => year !== value)! : compareYear;
   const shelfYears = [...new Set((data?.cycles ?? []).map(readingYear).filter((value) => value !== null))].sort((a, b) => b - a);
   const latestCompletion = new Map<string, number>();
   for (const reading of known) {
@@ -194,6 +238,11 @@ export function Library() {
     }
   }
   const shelfBooks = (data?.books ?? []).filter((book) => Boolean(book.archived_at) === archived);
+  const activeReadings = (data?.books ?? []).flatMap((book) => {
+    const cycle = cyclesByBook.get(book.id)?.[0];
+    return !book.archived_at && cycle ? [{ book, cycle }] : [];
+  });
+  const goal = data?.goals.find((entry) => entry.year === year);
   const categories = [...new Set(shelfBooks.flatMap((book) => book.category ? [book.category] : []))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const isbnQuery = query.trim().replace(/[\s-]/g, "").toLowerCase();
   const search = searchText(query.trim());
@@ -221,6 +270,10 @@ export function Library() {
     setEditor(next);
   }
 
+  function addSession({ book, cycle }: Reading) {
+    open({ mode: "session", book, cycle, sessionId: crypto.randomUUID() });
+  }
+
   async function write(request: () => PromiseLike<Result>, message: string, next: Editor | null = null) {
     if (writing.current || disabled) return;
     writing.current = true;
@@ -231,7 +284,7 @@ export function Library() {
       const result = await request();
       if (result.error || result.data === null || Array.isArray(result.data) && result.data.length === 0) {
         const code = result.error?.code;
-        setError(!result.error || code === "40001" || code === "P0002"
+        setError(!result.error || code === "40001" || code === "P0002" || code === "23505"
           ? "O registro mudou. Feche a edição, atualize a Biblioteca e tente novamente."
           : code === "23514" || code === "22023" ? "Confira os campos, os limites e a ordem das datas."
           : "Não foi possível salvar. Tente novamente.");
@@ -258,6 +311,14 @@ export function Library() {
     event.preventDefault();
     if (!editor || editor.mode === "detail") return;
     const fields = new FormData(event.currentTarget);
+    if (editor.mode === "goal") {
+      const changes = readGoal(fields);
+      const table = supabase!.from("library_goals");
+      const { goal, year } = editor;
+      void write(() => goal ? table.update(changes).eq("year", year).eq("version", goal.version).select("year")
+        : table.insert({ year, ...changes }).select("year"), "Metas salvas.");
+      return;
+    }
     if (editor.mode === "new") {
       const book = readBook(fields);
       if (!book.title) {
@@ -286,16 +347,20 @@ export function Library() {
       void write(() => supabase!.rpc("ritmo_add_library_cycle", {
         book_id: book.id, cycle_id: editor.cycleId, previous_cycle_id: editor.cycle.id, cycle: readCycle(fields),
       }), "Novo ciclo registrado.", detail);
+    } else if (editor.mode === "session") {
+      const { cycle, sessionId } = editor;
+      void write(() => supabase!.rpc("ritmo_add_library_session", {
+        book_id: book.id, cycle_id: cycle.id, session_id: sessionId, expected_version: cycle.version, entry: readSession(fields),
+      }), "Sessão registrada.", detail);
     } else if (editor.mode === "cycle" || editor.mode === "position") {
-      const position = fields.get("position");
-      const changes = editor.mode === "position" ? { position: position === "" ? null : Number(position) } : readCycle(fields);
+      const changes = editor.mode === "position" ? readPosition(fields) : readCycle(fields);
       const cycleId = editor.cycle.id;
       void write(() => supabase!.from("library_cycles").update(changes).eq("id", cycleId).eq("version", editor.cycle.version).select("id"),
         editor.mode === "position" ? "Progresso atualizado." : "Leitura atualizada.");
     }
   }
 
-  function cards(items: Reading[], shelf = false, asList = compact) {
+  function cards(items: Reading[], shelf = false, asList = compact, quick = false) {
     return <ul className={asList ? "library-grid library-grid-list" : "library-grid"}>
       {items.map(({ book, cycle }) => <li className="library-card" key={cycle.id}>
         <button className="library-card-main" type="button" onClick={() => open({ mode: "detail", book })}>
@@ -309,6 +374,8 @@ export function Library() {
         </button>
         <div className="library-card-footer">
           <div><Position book={book} cycle={cycle} />{cycle.rating && <Rating value={cycle.rating} />}</div>
+          {quick && <button type="button" className="secondary" disabled={disabled}
+            onClick={() => open({ mode: "position", book, cycle })}>Avanço rápido</button>}
           {shelf && <ActionMenu disabled={disabled} label={`Ações de ${book.title}`}>
             <button type="button" onClick={() => open({ mode: "detail", book })}>Detalhes</button>
             {!book.archived_at && <>
@@ -317,7 +384,8 @@ export function Library() {
                   {cycle.status === "want" ? "Iniciar leitura" : cycle.status === "paused" ? "Retomar" : "Pausar"}
                 </button>}
               {(cycle.status === "reading" || cycle.status === "paused") && <>
-                <button type="button" onClick={() => open({ mode: "position", book, cycle })}>Avanço rápido</button>
+                {!quick && <button type="button" onClick={() => open({ mode: "position", book, cycle })}>Avanço rápido</button>}
+                <button type="button" onClick={() => addSession({ book, cycle })}>Registrar sessão</button>
                 <button type="button" onClick={() => open({ mode: "cycle", book, cycle, target: "completed" })}>Concluir</button>
               </>}
               {(cycle.status === "completed" || cycle.status === "abandoned") &&
@@ -341,7 +409,11 @@ export function Library() {
   const editorTitle = editor && {
     new: "Cadastrar obra", detail: selectedBook?.title ?? "Detalhes da obra", book: "Editar obra",
     cycle: "Editar ciclo de leitura", position: "Avanço rápido", reread: "Iniciar releitura", delete: "Excluir obra definitivamente",
+    goal: "Editar metas anuais", session: "Registrar sessão de leitura",
   }[editor.mode];
+  const yearPicker = (label: string) => <label>{label}<select value={year} onChange={(event) => setYear(Number(event.target.value))}>
+    {years.map((value) => <option key={value}>{value}</option>)}
+  </select></label>;
 
   return <div className="library">
     <header className="page-heading">
@@ -403,15 +475,54 @@ export function Library() {
           </section>;
         })}
     </section>}
+    {data && area === "overview" && <section className="section">
+      <div className="page-heading"><h2>Visão geral</h2>{yearPicker("Ano da visão geral")}</div>
+      <TotalMetrics totals={annual.totals} />
+      <Goals year={year} totals={annual.totals} goal={goal} today={today} disabled={disabled}
+        edit={() => open({ mode: "goal", year, goal })} />
+      <section className="section">
+        <h3 className="section-heading">Leitura atual</h3>
+        {activeReadings.some(({ cycle }) => cycle.status === "reading")
+          ? cards(activeReadings.filter(({ cycle }) => cycle.status === "reading"), true, true, true)
+          : <p className="empty">Nenhuma leitura em andamento.</p>}
+      </section>
+      <section className="section">
+        <h3 className="section-heading">Últimas conclusões</h3>
+        {known.length ? cards(known.slice(0, 5), false, false) : <p className="empty">Nenhuma conclusão com ano registrado.</p>}
+      </section>
+      <section className="section">
+        <h3 className="section-heading">Próximas leituras</h3>
+        {activeReadings.some(({ cycle }) => cycle.status === "want")
+          ? cards(activeReadings.filter(({ cycle }) => cycle.status === "want"), true, false)
+          : <p className="empty">Nenhuma obra na fila de leitura.</p>}
+      </section>
+      <MonthlyStats stats={annual} />
+      <CategoryStats readings={annual.completed} by="category" />
+    </section>}
     {data && area === "annual" && <section className="section">
       <div className="page-heading">
         <h2>Histórico anual</h2>
-        <label>Ano do histórico<select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-          {years.map((value) => <option key={value}>{value}</option>)}
-        </select></label>
+        {yearPicker("Ano do histórico")}
       </div>
-      <Counts readings={period} />
-      {period.length ? cards(period, false, false) : <p className="empty">Nenhuma conclusão registrada neste ano.</p>}
+      <TotalMetrics totals={annual.totals} annual />
+      {annual.completed.length ? cards(annual.completed, false, false) : <p className="empty">Nenhuma conclusão registrada neste ano.</p>}
+      <MonthlyStats stats={annual} />
+      <CategoryStats readings={annual.completed} by="author" />
+      <CategoryStats readings={annual.completed} by="category" />
+    </section>}
+    {data && area === "stats" && <section className="section">
+      <div className="page-heading">
+        <h2>Estatísticas</h2>
+        <div className="page-actions">
+          {yearPicker("Ano de referência")}
+          <label>Comparar com<select value={comparison} onChange={(event) => setCompareYear(Number(event.target.value))}>
+            {years.filter((value) => value !== year).map((value) => <option key={value}>{value}</option>)}
+          </select></label>
+        </div>
+      </div>
+      <AnnualComparison year={year} otherYear={comparison} stats={annual} other={annualStats(comparison, readings, sessions)} />
+      <MonthlyStats stats={annual} />
+      <CategoryStats readings={annual.completed} by="category" />
     </section>}
     {data && area === "lifetime" && <section className="section">
       <div className="page-heading">
@@ -420,7 +531,8 @@ export function Library() {
           {Object.entries(groupLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
       </div>
-      <Counts readings={readings} />
+      <TotalMetrics totals={libraryTotals(readings, sessions)} />
+      <LifetimeHighlights readings={readings} />
       {readings.length ? <>
         {groupReadings(groupBy === "year" || groupBy === "decade" ? known : readings, groupBy).map(([label, items]) =>
           <section className="section" key={label}><h3 className="section-heading">{label}</h3>{cards(items, false, false)}</section>)}
@@ -439,7 +551,8 @@ export function Library() {
     {editor && editorTitle && <Modal title={editorTitle} busy={busy} close={() => open(null)}>
       {error && <p className="error" role="alert">{error}</p>}
       {editor.mode === "detail" && selectedBook
-        ? <BookDetails book={selectedBook} cycles={selectedCycles} open={open} disabled={disabled} archive={() => archive(selectedBook)} />
+        ? <BookDetails book={selectedBook} cycles={selectedCycles} sessionsByCycle={sessionsByCycle} today={today}
+          open={open} addSession={addSession} disabled={disabled} archive={() => archive(selectedBook)} />
         : <form className="library-form" key={editor.mode} onSubmit={save} onInvalid={(event) => {
           const details = (event.target as HTMLElement).closest("details");
           if (details) details.open = true;
@@ -448,9 +561,12 @@ export function Library() {
           {(editor.mode === "new" || editor.mode === "cycle" || editor.mode === "reread") && <CycleForm today={today}
             cycle={editor.mode === "cycle" ? editor.cycle : undefined}
             target={editor.mode === "reread" ? "reading" : editor.mode === "cycle" ? editor.target : undefined}
-            historical={editor.mode === "cycle" && selectedCycles[0]?.id !== editor.cycle.id} />}
-          {editor.mode === "position" && <PositionField current={editor.cycle.position} />}
-          {editor.mode === "delete" && <p>Excluir <strong>{editor.book.title}</strong> e todos os seus ciclos, avaliações e anotações? Essa ação é permanente.</p>}
+            historical={editor.mode === "cycle" && selectedCycles[0]?.id !== editor.cycle.id}
+            audio={selectedBook?.format === "audiobook"} />}
+          {(editor.mode === "position" || editor.mode === "session") &&
+            <ProgressFields reading={editor} sessionDate={editor.mode === "session" ? today : undefined} />}
+          {editor.mode === "goal" && <GoalForm goal={editor.goal} year={editor.year} />}
+          {editor.mode === "delete" && <p>Excluir <strong>{editor.book.title}</strong> e todos os seus ciclos, sessões, avaliações e anotações? Essa ação é permanente.</p>}
           <div className="dialog-actions">
             <button className="secondary" type="button" disabled={busy} onClick={() => open(selectedBook ? { mode: "detail", book: selectedBook } : null)}>Cancelar</button>
             <button className={editor.mode === "delete" ? "danger-button" : "primary"} type="submit" disabled={disabled}>

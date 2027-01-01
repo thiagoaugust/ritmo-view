@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { firstDate, lastDate } from "../../agenda.mjs";
-import { formats, statuses, type BookFields, type CycleFields, type Status } from "./library-model";
+import {
+  daysInYear, formats, goalLabels, positionOf, statuses, type BookFields, type CycleFields,
+  type Goal, type GoalFields, type Reading, type SessionEntry, type Status, type Unit,
+} from "./library-model";
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim() || null;
 const number = (data: FormData, name: string) => text(data, name) === null ? null : Number(data.get(name));
@@ -10,7 +13,8 @@ export function readBook(data: FormData): BookFields {
   return {
     title: String(data.get("title") ?? "").trim(), subtitle: text(data, "subtitle"), authors: lines(data, "authors"),
     cover_url: text(data, "cover_url"), isbn: text(data, "isbn"), publisher: text(data, "publisher"),
-    publication_year: number(data, "publication_year"), pages: number(data, "pages"), category: text(data, "category"),
+    publication_year: number(data, "publication_year"), pages: number(data, "pages"),
+    audio_minutes: number(data, "audio_minutes"), category: text(data, "category"),
     tags: lines(data, "tags"), language: text(data, "language"), format: text(data, "format") as BookFields["format"],
     favorite: data.has("favorite"), owned: data.has("owned"),
   };
@@ -40,6 +44,7 @@ export function BookForm({ book }: { book?: BookFields }) {
         <label>Editora<input name="publisher" maxLength={160} defaultValue={book?.publisher ?? ""} /></label>
         <label>Ano de publicação<input name="publication_year" type="number" min={1} max={9999} defaultValue={book?.publication_year ?? ""} /></label>
         <label>Páginas<input name="pages" type="number" min={1} max={1000000} defaultValue={book?.pages ?? ""} /></label>
+        <label>Duração total do audiolivro (min)<input name="audio_minutes" type="number" min={1} max={1000000} defaultValue={book?.audio_minutes ?? ""} /></label>
         <label>Categoria<input name="category" maxLength={120} defaultValue={book?.category ?? ""} /></label>
         <label>Idioma<input name="language" maxLength={80} defaultValue={book?.language ?? ""} /></label>
       </div>
@@ -60,8 +65,8 @@ export function PositionField({ current }: { current?: number | null }) {
   return <label>Página atual<input name="position" type="number" min={0} max={1000000} defaultValue={current ?? ""} /></label>;
 }
 
-export function CycleForm({ cycle, target, today, historical }: {
-  cycle?: CycleFields; target?: Status; today: string; historical?: boolean;
+export function CycleForm({ cycle, target, today, historical, audio }: {
+  cycle?: CycleFields; target?: Status; today: string; historical?: boolean; audio?: boolean;
 }) {
   const initial = target ?? cycle?.status ?? "";
   const [status, setStatus] = useState<Status | "">(initial);
@@ -99,7 +104,7 @@ export function CycleForm({ cycle, target, today, historical }: {
           min={start ? Number(start.slice(0, 4)) : 1} max={9999} value={year} onChange={(event) => setYear(event.target.value)} /></label>}
       </div>}
       <div className="form-row">
-        <PositionField current={cycle?.position} />
+        {audio ? <input type="hidden" name="position" value={cycle?.position ?? ""} /> : <PositionField current={cycle?.position} />}
         <label>Avaliação<select name="rating" defaultValue={cycle?.rating ?? ""}>
           <option value="">Sem avaliação</option>
           {[1, 2, 3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating} {rating === 1 ? "estrela" : "estrelas"}</option>)}
@@ -107,5 +112,67 @@ export function CycleForm({ cycle, target, today, historical }: {
       </div>
       <label>Anotações<textarea name="notes" rows={3} maxLength={4000} defaultValue={cycle?.notes ?? ""} /></label>
     </details>
+  </>;
+}
+
+export function readPosition(data: FormData) {
+  const audioUnit = text(data, "unit");
+  const audioPosition = number(data, "audio_position");
+  return audioUnit
+    ? { audio_unit: audioPosition === null ? null : audioUnit, audio_position: audioPosition }
+    : { position: number(data, "position") };
+}
+
+export function readSession(data: FormData): SessionEntry {
+  return {
+    read_on: String(data.get("read_on")), unit: (text(data, "unit") ?? "pages") as Unit,
+    start_position: Number(data.get("start_position")), end_position: Number(data.get("end_position")),
+    duration_minutes: Number(data.get("duration_minutes")), notes: text(data, "notes"),
+  };
+}
+
+export function ProgressFields({ reading, sessionDate }: { reading: Reading; sessionDate?: string }) {
+  const [unit, setUnit] = useState(positionOf(reading).unit);
+  const { position, total } = positionOf(reading, unit);
+  const [start, setStart] = useState<number | null>(null);
+  const max = unit === "pages" ? 1000000 : total ?? 1000000;
+  const current = position === null ? "" : Math.min(position, max);
+  const suffix = unit === "pages" ? "" : unit === "percent" ? " (%)" : " (min de áudio)";
+  return <>
+    {sessionDate && <label>Data da sessão<input name="read_on" type="date" min={firstDate} max={sessionDate} defaultValue={sessionDate} required /></label>}
+    {reading.book.format === "audiobook" && <label>Unidade de progresso<select name="unit" value={unit} onChange={(event) => {
+      setUnit(event.target.value as Unit);
+      setStart(null);
+    }}>
+      <option value="minutes">Tempo no áudio (minutos)</option><option value="percent">Percentual</option>
+    </select></label>}
+    {sessionDate ? <>
+      <div className="form-row">
+        <label>{unit === "pages" ? "Página inicial" : `Posição inicial${suffix}`}<input key={unit} name="start_position" type="number"
+          min={0} max={max} required defaultValue={current === "" ? 0 : current}
+          onChange={(event) => setStart(event.target.valueAsNumber || 0)} /></label>
+        <label>{unit === "pages" ? "Página final" : `Posição final${suffix}`}<input key={unit} name="end_position" type="number"
+          min={start ?? (current || 0)} max={max} required /></label>
+        <label>Tempo efetivo (min)<input name="duration_minutes" type="number" min={1} max={1440} required /></label>
+      </div>
+      <label>Observações<textarea name="notes" rows={3} maxLength={4000} /></label>
+    </> : unit === "pages" ? <PositionField current={position} /> :
+      <label>Posição atual{suffix}<input key={unit} name="audio_position" type="number" min={0} max={max} defaultValue={current} /></label>}
+  </>;
+}
+
+export function readGoal(data: FormData): GoalFields {
+  return { books: number(data, "books"), pages: number(data, "pages"), hours: number(data, "hours"), days: number(data, "days") };
+}
+
+export function GoalForm({ goal, year }: { goal?: Goal; year: number }) {
+  return <>
+    <p>Deixe em branco as metas que você não quer acompanhar em {year}.</p>
+    <div className="form-row">
+      {(Object.keys(goalLabels) as (keyof GoalFields)[]).map((key) => <label key={key}>{goalLabels[key]}
+        <input name={key} type="number" min={key === "hours" ? 0.1 : 1} step={key === "hours" ? 0.1 : 1}
+          max={key === "days" ? daysInYear(year) : key === "hours" ? daysInYear(year) * 24 : 1000000} defaultValue={goal?.[key] ?? ""} />
+      </label>)}
+    </div>
   </>;
 }

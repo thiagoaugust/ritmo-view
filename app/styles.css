@@ -496,8 +496,6 @@ button.habit-square:hover { border-color: var(--color-text); }
 .library-grid-list .library-card-main { grid-template-columns: 2.5rem minmax(0, 1fr); align-items: center; }
 .library-grid-list .library-cover > span { display: none; }
 .library-grid-list .library-card-footer { padding: var(--space-2); }
-.library-counts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); color: var(--color-secondary); }
-.library-counts strong { color: var(--color-text); }
 .library-book-overview { display: grid; grid-template-columns: min(30%, 9rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-bottom: var(--space-4); }
 .library-book-overview dl div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; }
 .library-book-overview dd { margin: 0; min-width: 0; }
@@ -508,6 +506,18 @@ button.habit-square:hover { border-color: var(--color-text); }
 .library-form { display: grid; gap: var(--space-3); }
 .library-fields > summary { cursor: pointer; padding-block: var(--space-2); }
 .library-fields > label, .library-fields > div { margin-top: var(--space-2); }
+.library-metrics, .library-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--space-3); }
+.library-goals, .library-sessions, .library-breakdown { list-style: none; margin: 0; padding: 0; }
+.library-goals li { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.library-highlights div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; }
+.library-highlights dt { color: var(--color-secondary); }
+.library-highlights dd { margin: 0; }
+.library-breakdown { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); overflow-wrap: anywhere; }
+.library-table-wrap { overflow-x: auto; margin-top: var(--space-3); }
+.library-table { width: 100%; border-collapse: collapse; background: var(--color-surface); font-size: var(--font-small); }
+.library-table caption { text-align: left; padding-block: var(--space-2); font-weight: 600; }
+.library-table :is(th, td) { padding: var(--space-2); text-align: right; border-bottom: 1px solid var(--color-border); }
+.library-table tr > :first-child { text-align: left; }
 .training-day { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .training-day > .tasks + .tasks, .training-calendar .page-actions + .page-actions { margin-top: var(--space-2); }
 .training-day > .section-heading { margin-bottom: var(--space-2); }
