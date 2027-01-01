@@ -4,6 +4,8 @@ Abra **Biblioteca** no menu do Ritmo ou acesse `/biblioteca`. Para cadastrar, in
 
 Preencha **Total de páginas** abaixo do título ao cadastrar ou em **Editar obra**. Informe a página atual pelo **Avanço rápido** ou registre uma sessão. A estante e o detalhe mostram o progresso de cada leitura, por exemplo, **Página 75 de 120 · 62,5%**. O percentual só aparece quando o total e a posição são conhecidos.
 
+Em **Minha estante**, abra **Filtros** para buscar, ordenar e filtrar as obras. O painel começa fechado. Recolhê-lo mantém a busca e os filtros aplicados.
+
 Use o menu do card para iniciar, pausar, retomar, concluir, alterar status ou registrar avanço rápido. A abertura de um ciclo e a conclusão sugerem a data atual de São Paulo. A conclusão aceita dia, ano ou ano desconhecido. No detalhe, revise os metadados da obra e os dados de cada leitura. **Iniciar releitura** abre outro ciclo após concluir ou abandonar o anterior.
 
 Escolha **Registrar sessão** no menu da obra em leitura ou no detalhe do ciclo. Informe data, posições inicial e final e tempo efetivo em minutos. As observações são opcionais. Para audiolivros, a posição pode ser em minutos de áudio ou percentual. A duração total de áudio fica nos dados da obra e é opcional. **Avanço rápido** altera a posição atual sem registrar uma sessão.

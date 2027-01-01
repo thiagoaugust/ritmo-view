@@ -503,33 +503,36 @@ export function Library() {
         <h2 id="library-shelf">Minha estante</h2>
         <button className="secondary" type="button" aria-pressed={compact} onClick={() => setCompact(!compact)}>Lista compacta</button>
       </div>
-      <div className="library-filters">
-        <label>Buscar na estante<input type="search" placeholder="Título, autoria ou ISBN" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-        <label>Ordenar por<select value={order} onChange={(e) => setOrder(e.target.value as keyof typeof orderLabels)}>
-          {Object.entries(orderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>Status<select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Todos os status</option>
-          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>Categoria<select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Todas as categorias</option>
-          {categories.map((value) => <option key={value}>{value}</option>)}
-        </select></label>
-        <label>Ano de leitura<select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>
-          <option value="">Todos os anos</option>
-          {shelfYears.map((value) => <option key={value}>{value}</option>)}
-        </select></label>
-        <label>Avaliação atual<select value={rating} onChange={(e) => setRating(e.target.value)}>
-          <option value="">Todas as avaliações</option>
-          {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} de 5 estrelas</option>)}
-        </select></label>
-        <label className="library-check"><input type="checkbox" checked={favorites} onChange={(e) => setFavorites(e.target.checked)} /> Só favoritos</label>
-        <label className="library-check"><input type="checkbox" checked={archived} onChange={(e) => {
-          setArchived(e.target.checked);
-          setCategory("");
-        }} /> Obras arquivadas</label>
-      </div>
+      <details className="library-fields">
+        <summary>Filtros</summary>
+        <div className="library-filters">
+          <label>Buscar na estante<input type="search" placeholder="Título, autoria ou ISBN" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+          <label>Ordenar por<select value={order} onChange={(e) => setOrder(e.target.value as keyof typeof orderLabels)}>
+            {Object.entries(orderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Status<select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Todos os status</option>
+            {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Categoria<select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Todas as categorias</option>
+            {categories.map((value) => <option key={value}>{value}</option>)}
+          </select></label>
+          <label>Ano de leitura<select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>
+            <option value="">Todos os anos</option>
+            {shelfYears.map((value) => <option key={value}>{value}</option>)}
+          </select></label>
+          <label>Avaliação atual<select value={rating} onChange={(e) => setRating(e.target.value)}>
+            <option value="">Todas as avaliações</option>
+            {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} de 5 estrelas</option>)}
+          </select></label>
+          <label className="library-check"><input type="checkbox" checked={favorites} onChange={(e) => setFavorites(e.target.checked)} /> Só favoritos</label>
+          <label className="library-check"><input type="checkbox" checked={archived} onChange={(e) => {
+            setArchived(e.target.checked);
+            setCategory("");
+          }} /> Obras arquivadas</label>
+        </div>
+      </details>
       {!shelfReadings.length ? <p className="empty">Nenhuma obra encontrada na estante.</p> : archived || compact
         ? cards(shelfReadings, true)
         : Object.entries(shelves).map(([key, label]) => {

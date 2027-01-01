@@ -4,6 +4,8 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Na Biblioteca, o painel **Filtros** da estante começa fechado e mantém as seleções ao ser recolhido.
+
 - Biblioteca com total de páginas junto ao título no formulário e percentual junto à página atual na estante e no detalhe.
 
 - [Aceite integrado da Biblioteca](PLANO-BIBLIOTECA.md#aceite-integrado-da-fase-4) com duas contas no Supabase local, incluindo isolamento de capas, vínculos e reenvio de sessões.
