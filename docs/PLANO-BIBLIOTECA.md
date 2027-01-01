@@ -93,6 +93,17 @@ Para o fluxo de tarefas na fase 3, a rota da Biblioteca usa `addSession({ book, 
 
 **Passagem.** Registrar políticas de Storage, configuração por nome de variável quando houver, contrato de vínculo com Tarefas, origem da conquista anual e resultado da avaliação de metadados e demais integrações.
 
+A [migração de integrações](../supabase/migrations/20270101000002_ritmo_library_integrations.sql) preserva `notes` e acrescenta seis campos por ciclo. O [contrato](features/biblioteca.md#contrato) descreve o bucket privado, as notas e o vínculo. A política de Storage permite ler e apagar somente na pasta da conta e exige obra própria para inserir ou substituir. O arquivo ocupa o caminho da obra e não há ponteiro de arquivo para sincronizar. A remoção confirmada precede a exclusão da obra. A Open Library retornou HTTP 200 e permitiu CORS. A busca por ISBN oferece revisão antes de aplicar título, autoria e URL de capa. Nenhuma variável adicional.
+
+| Integração avaliada | Resultado |
+| --- | --- |
+| Tarefas e projetos | Menu de tarefas abertas, inclusive as de projeto. Uma obra por tarefa via `library_task_links`. O projeto mantém seus marcos e seu progresso por tarefa. |
+| Categorias | A tarefa mantém sua categoria avulsa ou herdada do projeto. O texto de gênero da obra continua independente do cadastro de categorias. |
+| Metas | As sessões da tarefa entram nas metas de páginas, horas e dias pela data da sessão. A meta de livros continua por obra concluída no ano. |
+| Planejamento anual | A agenda anual agrega pontos e tarefas. Marcos e feitos apresenta `library_achievements` em seção própria, uma linha por ciclo com ano conhecido, sem inserir marcos manuais. |
+| Registro de tempo | `completeTask` oferece o último ciclo da obra ativa. `ritmo_task_reading` reutiliza a RPC de sessões, com o UUID da tarefa como chave estável. Somente a sessão registra tempo efetivo. |
+| Relatórios | Esforço, pontos e totais por categoria permanecem derivados de tarefas. Estatísticas de leitura usam sessões e ciclos. Excluir uma tarefa concluída pelo relatório preserva a sessão. |
+
 ## Fase 4 — Aceite e documentação
 
 **Entrega.** Rodada integrada sobre as três fases anteriores, com regressões corrigidas e documentação técnica atualizada.
@@ -111,7 +122,7 @@ Preencha a linha da fase ao entregá-la. Registre decisões de contrato na seç�
 | --- | --- | --- | --- | --- |
 | 1 | `biblioteca-fase-1` | [Ficha e contrato](features/biblioteca.md#contrato), [migração](../supabase/migrations/20270101000000_ritmo_library.sql), rota `/biblioteca` e [testes](../test/library.test.mjs). Base confirmada em `1fb1840`. | `npm.cmd test -- "test/*.test.mjs"` (64 passaram), `npm.cmd run typecheck` e `npm.cmd run build` (passaram). Aceite em Chromium sobre a aplicação compilada e a migração em PGlite. Dois papéis autenticados exercitaram RLS, escritas e FK composta no banco. | Repetir o aceite de integração com Auth e PostgREST de um Supabase de teste. O aceite local simulou essas duas interfaces. |
 | 2 | `biblioteca-fase-2` | [Migração de sessões, metas e áudio](../supabase/migrations/20270101000001_ritmo_library_sessions.sql), [contrato](features/biblioteca.md#contrato), Visão geral, Histórico anual, Estatísticas e trajetória na rota `/biblioteca`. Dependência confirmada em `88d44c7`. | `npm.cmd test -- "test/*.test.mjs"` (66 passaram), `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` passaram. Aceite em Chromium sobre a aplicação compilada, com Auth e PostgREST simulados e escritas em PGlite. | Repetir o aceite com Auth e PostgREST de um Supabase de teste. |
-| 3 | A preencher | | | |
+| 3 | `biblioteca-fase-3` | Fases 1 e 2 confirmadas em `88d44c7` e `2fa16ad`. [Migração, integrações e decisões](#fase-3--anotações-capas-e-integrações), [ficha](features/biblioteca.md#contrato) e [componentes](COMPONENTS.md). | 68 testes, typecheck, build e verificação do diff passaram. [Aceite em Chromium com Supabase local](#aceite-local-da-fase-3). | Sem pendências do aceite da fase 3. Aplicação remota da migração fica para o deploy. |
 | 4 | A preencher | | | |
 
 ### Aceite local da fase 1
@@ -128,3 +139,11 @@ Preencha a linha da fase ao entregá-la. Registre decisões de contrato na seç�
 - No detalhe, conferi a mensagem de dados insuficientes para previsão. No audiolivro, registrei uma sessão em minutos de áudio e outra em percentual. Conferi a conversão sugerida com a duração total conhecida, o tempo efetivo e a exclusão das sessões de áudio da meta de páginas.
 - Em PGlite, apliquei a migração sobre dados da fase 1. Testei isolamento de sessões e metas entre usuários, acesso anônimo recusado, vínculo composto, rollback, reenvio, versão desatualizada, posição preservada com sessão anterior, arquivamento, cascata e cálculo de previsão com dados suficientes.
 - Em Chromium, conferi duas contas com dados separados, formulário e comparação em 390 px, temas Dia e Noite, Enter, Escape, restauração de foco e nova tentativa após erro de consulta.
+
+### Aceite local da fase 3
+
+- Apliquei as migrações em uma instância local descartável do Supabase com Auth, PostgreSQL, PostgREST e Storage. Executei o Ritmo compilado em Chromium. A consulta por ISBN retornou título, autores e capa, mantendo o formulário intacto até aplicar a sugestão.
+- Cadastrei uma obra e uma releitura. Editei as seis seções da segunda leitura e conferi o arquivo Markdown baixado, os acentos, a referência de página e a separação das notas do primeiro ciclo.
+- Enviei, substituí e removi uma capa pela interface. Com a segunda conta tentei baixar, sobrescrever e apagar o arquivo via SDK. Conferi os bytes originais com a primeira conta. O bucket recusou tipo não permitido e tamanho acima de 2 MiB. Uma imagem corrompida foi recusada antes da troca. Conferi o detalhe a 390 px.
+- Vinculei, desvinculei e vinculei novamente sem perder a tarefa. Concluí pela lista e pelo foco. Simulei resposta perdida após gravar e reenviei pelo formulário. Duas sessões distintas de 12 minutos somaram 24. Em Marcos e feitos apareceram duas leituras da mesma obra, uma com dia e outra só com ano.
+- `npm.cmd test -- "test/*.test.mjs"` passou com 68 testes. PGlite verificou RLS, vínculo entre contas recusado, preservação de pontos e esforço, exclusões, ano desconhecido e reenvios. `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` passaram.

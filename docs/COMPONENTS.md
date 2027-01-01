@@ -16,6 +16,7 @@
 | [training-assessments.tsx](<../app/(workspace)/treinos/training-assessments.tsx>) | Atalho de recuperação na Visão geral, histórico paginado de Avaliações, formulários de recuperação e entrevista e decisões da entrevista |
 | [training-evolution.tsx](<../app/(workspace)/treinos/training-evolution.tsx>) | Navegação semanal, totais e cobertura por modalidade, recuperação, resultados esportivos e histórico por exercício |
 | [library.tsx](<../app/(workspace)/biblioteca/library.tsx>) e [library-forms.tsx](<../app/(workspace)/biblioteca/library-forms.tsx>) | Estante, detalhe e formulários de obras, ciclos, sessões e metas da Biblioteca. Usam `Modal`, `ProgressBar`, `ActionMenu` e `Loading` |
+| [library-integrations.tsx](<../app/(workspace)/biblioteca/library-integrations.tsx>) | `TaskReading` vincula obras e registra sessões no shell. `ReadingAchievements` exibe conclusões anuais. Consultas paginadas em `library-data.ts` |
 | [library-stats.tsx](<../app/(workspace)/biblioteca/library-stats.tsx>) | Metas, distribuição mensal, comparação anual e destaques. Os cálculos vêm de `library-model.ts` |
 | [app/(workspace)/project-progress.tsx](<../app/(workspace)/project-progress.tsx>) | `ProjectProgress` renderiza a pista, legenda, tempo estimado e celebrações com o cálculo de [app/project-progress.ts](../app/project-progress.ts) |
 | [app/design-tokens.css](../app/design-tokens.css) e [app/styles.css](../app/styles.css) | Temas, escalas e densidade em tokens. Shell, controles, listas, diálogos e relatórios em CSS global |

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { readAll } from "./library-data";
 import { Modal } from "../modal";
 import { supabase } from "../supabase";
 import { ActionMenu, Loading, ProgressBar } from "../ui";
@@ -8,7 +9,7 @@ import { Icon } from "../ui-icon";
 import { BookForm, CycleForm, GoalForm, ProgressFields, readBook, readCycle, readGoal, readPosition, readSession } from "./library-forms";
 import {
   annualStats, completionLabel, completionOrder, completionYear, cycleProgress, dateLabel, formats, groupReadings,
-  libraryTotals, localToday, positionOf, readingYear, searchText, sessionTotals, statuses, unitLabels,
+  libraryTotals, localToday, noteKeys, noteLabels, readingMarkdown, positionOf, readingYear, searchText, sessionTotals, statuses, unitLabels,
   type Book, type Cycle, type Goal, type GroupBy, type Reading, type Session, type Status,
 } from "./library-model";
 import { AnnualComparison, CategoryStats, Goals, LifetimeHighlights, metricNumber, MonthlyStats, TotalMetrics } from "./library-stats";
@@ -34,23 +35,38 @@ type Editor =
   | { mode: "session"; book: Book; cycle: Cycle; sessionId: string };
 type Result = { data: unknown; error: { code: string; message: string } | null };
 
-async function readAll<Row>(table: "library_books" | "library_cycles" | "library_sessions" | "library_goals", signal: AbortSignal) {
-  const rows: Row[] = [];
-  const pageSize = 200;
-  for (let offset = 0; ; offset += pageSize) {
-    const response = await supabase!.from(table).select("*").order(table === "library_goals" ? "year" : "id")
-      .range(offset, offset + pageSize - 1).abortSignal(signal);
-    if (response.error) throw response.error;
-    rows.push(...response.data as Row[]);
-    if (response.data.length < pageSize) return rows;
-  }
+function exportReading(reading: Reading) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([readingMarkdown(reading)], { type: "text/markdown;charset=utf-8" }));
+  link.download = reading.book.title.replace(/[\\/:*?"<>|]/g, "-").slice(0, 90) + " - leitura " + reading.cycle.cycle_number + ".md";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function Cover({ book }: { book: Book }) {
   const [broken, setBroken] = useState(false);
+  const [local, setLocal] = useState("");
+  const cover = book.cover;
+  useEffect(() => {
+    if (!cover) return;
+    let url = "";
+    const controller = new AbortController();
+    void supabase!.storage.from("library-covers").download(cover.name, { cacheNonce: cover.updated_at },
+      { signal: controller.signal }).then(({ data }) => {
+      if (data && !controller.signal.aborted) {
+        url = URL.createObjectURL(data);
+        setLocal(url);
+      }
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [cover]);
+  const src = local || book.cover_url;
   return <span className="library-cover" aria-hidden="true">
-    {book.cover_url && !broken
-      ? <img src={book.cover_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+    {src && !broken
+      ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       : <><Icon name="book" /><span>{book.title}</span></>}
   </span>;
 }
@@ -99,7 +115,8 @@ function CycleSessions({ reading, sessions, today }: { reading: Reading; session
   </>;
 }
 
-function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, archive, disabled }: {
+function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, archive, changeCover, disabled }: {
+  changeCover: (file: File | null) => void;
   book: Book; cycles: Cycle[]; sessionsByCycle: Map<string, Session[]>; today: string; open: (editor: Editor) => void;
   addSession: (reading: Reading) => void; archive: () => void; disabled: boolean;
 }) {
@@ -113,7 +130,7 @@ function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, a
   ];
   return <>
     <div className="library-book-overview">
-      <Cover key={book.cover_url} book={book} />
+      <Cover key={book.cover?.updated_at ?? book.cover_url} book={book} />
       <div>
         {book.subtitle && <p>{book.subtitle}</p>}
         {book.archived_at && <p>Obra arquivada</p>}
@@ -127,8 +144,23 @@ function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, a
       {!book.archived_at && current && (current.status === "completed" || current.status === "abandoned") &&
         <button className="primary" disabled={disabled} onClick={() => open({ mode: "reread", book, cycle: current, cycleId: crypto.randomUUID() })}>Iniciar releitura</button>}
       <button className="secondary" disabled={disabled} onClick={archive}>{book.archived_at ? "Restaurar à estante" : "Arquivar"}</button>
-      <button className="text-button" disabled={disabled} onClick={() => open({ mode: "delete", book })}>Excluir definitivamente</button>
+      {!book.cover && <button className="text-button" disabled={disabled} onClick={() => open({ mode: "delete", book })}>Excluir definitivamente</button>}
     </div>
+    <form key={book.cover?.updated_at ?? "upload"} className="library-form" onSubmit={event => {
+      event.preventDefault();
+      const file = new FormData(event.currentTarget).get("cover");
+      if (file instanceof File) changeCover(file);
+    }}>
+      <label>Capa privada (JPEG, PNG ou WebP até 2 MiB)
+        <input type="file" name="cover" required accept="image/jpeg,image/png,image/webp" />
+      </label>
+      <div className="page-actions">
+        <button className="secondary" disabled={disabled}>{book.cover ? "Substituir capa" : "Enviar capa"}</button>
+        {book.cover && <button type="button" className="text-button" disabled={disabled}
+          onClick={() => { if (window.confirm("Remover a capa privada desta obra?")) changeCover(null); }}>Remover capa</button>}
+      </div>
+      {book.cover && <p>A capa privada tem preferência sobre a URL. Remova o arquivo antes de excluir a obra.</p>}
+    </form>
     <section className="section">
       <h3>Ciclos de leitura</h3>
       <ol className="library-cycles">
@@ -138,11 +170,14 @@ function BookDetails({ book, cycles, sessionsByCycle, today, open, addSession, a
           {cycle.status === "completed" && <p>Conclusão · {completionLabel(cycle)}</p>}
           <Position book={book} cycle={cycle} />
           {cycle.rating && <Rating value={cycle.rating} />}
+          {noteKeys.map(key => cycle[key] && <div key={key}><strong>{noteLabels[key]}</strong>
+            <p className="library-notes">{cycle[key]}</p></div>)}
           {cycle.notes && <p className="library-notes">{cycle.notes}</p>}
           <div className="page-actions">
             <button className="text-button" disabled={disabled} onClick={() => open({ mode: "cycle", book, cycle })}>
               Editar leitura {cycle.cycle_number}
             </button>
+            <button className="text-button" onClick={() => exportReading({ book, cycle })}>Exportar Markdown da leitura {cycle.cycle_number}</button>
             {!book.archived_at && <button className="secondary" disabled={disabled}
               onClick={() => addSession({ book, cycle })}>Registrar sessão</button>}
           </div>
@@ -190,7 +225,10 @@ export function Library() {
     void Promise.all([
       readAll<Book>("library_books", controller.signal), readAll<Cycle>("library_cycles", controller.signal),
       readAll<Session>("library_sessions", controller.signal), readAll<Goal>("library_goals", controller.signal),
-    ]).then(([books, cycles, sessions, goals]) => {
+      readAll<NonNullable<Book["cover"]>>("library_covers", controller.signal),
+    ]).then(([books, cycles, sessions, goals, covers]) => {
+      const files = new Map(covers.map(file => [file.name, file]));
+      for (const book of books) book.cover = files.get(book.user_id + "/" + book.id);
       if (controller.signal.aborted) return;
       setData({ books, cycles, sessions, goals });
       setLoading(false);
@@ -284,7 +322,8 @@ export function Library() {
       const result = await request();
       if (result.error || result.data === null || Array.isArray(result.data) && result.data.length === 0) {
         const code = result.error?.code;
-        setError(!result.error || code === "40001" || code === "P0002" || code === "23505"
+        setError(code === "storage" ? result.error!.message
+          : !result.error || code === "40001" || code === "P0002" || code === "23505"
           ? "O registro mudou. Feche a edição, atualize a Biblioteca e tente novamente."
           : code === "23514" || code === "22023" ? "Confira os campos, os limites e a ordem das datas."
           : "Não foi possível salvar. Tente novamente.");
@@ -305,6 +344,29 @@ export function Library() {
     void write(() => supabase!.from("library_books").update({ archived_at: book.archived_at ? null : new Date().toISOString() })
       .eq("id", book.id).eq("version", book.version).select("id"),
     book.archived_at ? "Obra restaurada à estante." : "Obra arquivada.");
+  }
+
+  function changeCover(book: Book, file: File | null) {
+    if (file && (!file.size || file.size > 2097152 || !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+      setError("Selecione uma imagem JPEG, PNG ou WebP de até 2 MiB.");
+      return;
+    }
+    const path = book.user_id + "/" + book.id;
+    const bucket = supabase!.storage.from("library-covers");
+    void write(async () => {
+      if (file) {
+        try {
+          (await createImageBitmap(file)).close();
+        } catch {
+          return { data: null, error: { code: "storage", message: "Não foi possível abrir a imagem. Escolha outro arquivo." } };
+        }
+      }
+      const { data, error } = file
+        ? await bucket.upload(path, file, { upsert: Boolean(book.cover), cacheControl: "0" })
+        : await bucket.remove([path]);
+      return { data, error: error && { code: "storage",
+        message: "Não foi possível confirmar a alteração da capa. Atualize a Biblioteca antes de tentar novamente." } };
+    }, file ? "Capa enviada." : "Capa removida.", { mode: "detail", book });
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -364,7 +426,7 @@ export function Library() {
     return <ul className={asList ? "library-grid library-grid-list" : "library-grid"}>
       {items.map(({ book, cycle }) => <li className="library-card" key={cycle.id}>
         <button className="library-card-main" type="button" onClick={() => open({ mode: "detail", book })}>
-          <Cover key={book.cover_url} book={book} />
+          <Cover key={book.cover?.updated_at ?? book.cover_url} book={book} />
           <span className="library-card-info">
             <strong>{book.title}</strong>
             {book.authors.length > 0 && <span>{book.authors.join(", ")}</span>}
@@ -552,7 +614,7 @@ export function Library() {
       {error && <p className="error" role="alert">{error}</p>}
       {editor.mode === "detail" && selectedBook
         ? <BookDetails book={selectedBook} cycles={selectedCycles} sessionsByCycle={sessionsByCycle} today={today}
-          open={open} addSession={addSession} disabled={disabled} archive={() => archive(selectedBook)} />
+          open={open} changeCover={file => changeCover(selectedBook, file)} addSession={addSession} disabled={disabled} archive={() => archive(selectedBook)} />
         : <form className="library-form" key={editor.mode} onSubmit={save} onInvalid={(event) => {
           const details = (event.target as HTMLElement).closest("details");
           if (details) details.open = true;

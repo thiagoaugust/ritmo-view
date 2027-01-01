@@ -8,13 +8,18 @@ export type BookFields = {
   publisher: string | null; publication_year: number | null; pages: number | null; audio_minutes: number | null; category: string | null;
   tags: string[]; language: string | null; format: keyof typeof formats | null; favorite: boolean; owned: boolean;
 };
-export type Book = BookFields & { id: string; created_at: string; archived_at: string | null; version: number };
+export type Book = BookFields & { user_id: string; cover?: { name: string; updated_at: string }; id: string; created_at: string; archived_at: string | null; version: number };
 export type CycleFields = {
   status: Status; started_on: string | null; completion_precision: "day" | "year" | "unknown" | null;
   completed_on: string | null; completed_year: number | null; position: number | null;
   rating: number | null; notes: string | null;
 };
-export type Cycle = CycleFields & {
+export const noteLabels = {
+  summary: "Resumo", lessons: "Aprendizados", excerpts: "Trechos", reflections: "Reflexões",
+  ideas: "Ideias para aplicar", page_refs: "Referências de página",
+};
+export const noteKeys = Object.keys(noteLabels) as (keyof typeof noteLabels)[];
+export type Cycle = CycleFields & Record<keyof typeof noteLabels, string | null> & {
   id: string; book_id: string; cycle_number: number; version: number;
   audio_unit: "minutes" | "percent" | null; audio_position: number | null;
 };
@@ -45,6 +50,23 @@ export function readingYear(cycle: CycleFields) {
 
 export function completionLabel(cycle: CycleFields) {
   return cycle.completed_on ? dateLabel(cycle.completed_on) : String(cycle.completed_year ?? "Ano desconhecido");
+}
+
+export function readingMarkdown({ book, cycle }: Reading) {
+  const metadata = [
+    ["Autoria", book.authors.join(", ")], ["ISBN", book.isbn], ["Editora", book.publisher],
+    ["Publicação", book.publication_year], ["Formato", book.format && formats[book.format]],
+    ["Páginas", book.pages], ["Categoria", book.category], ["Tags", book.tags.join(", ")],
+    ["Leitura", cycle.cycle_number], ["Status", statuses[cycle.status]], ["Início", cycle.started_on],
+    ["Conclusão", cycle.status === "completed" && completionLabel(cycle)],
+    ["Avaliação", cycle.rating && cycle.rating + "/5"],
+  ];
+  return [
+    "# " + [book.title, book.subtitle].filter(Boolean).join(" — "),
+    metadata.filter(([, value]) => value).map(([label, value]) => "- **" + label + "** · " + value).join("\n"),
+    cycle.notes && "## Anotações\n\n" + cycle.notes,
+    ...noteKeys.map(key => cycle[key] && "## " + noteLabels[key] + "\n\n" + cycle[key]),
+  ].filter(Boolean).join("\n\n") + "\n";
 }
 
 export function completionOrder(a: Reading, b: Reading) {

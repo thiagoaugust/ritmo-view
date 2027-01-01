@@ -10,6 +10,8 @@ Em Hoje, a próxima tarefa respeita a ordem vigente e pode ser aberta no modo fo
 
 Ao refinar uma tarefa sem data, os atalhos **Hoje** e **Amanhã** preenchem o campo Data conforme a agenda de São Paulo. O calendário permite escolher outra data. A data escolhida é aplicada ao selecionar **Salvar tarefa**.
 
+**Leitura.** O menu das tarefas abertas permite vincular, trocar ou desvincular uma obra. Após a confirmação de `completeTask`, `TaskReading` oferece uma sessão opcional na lista e no foco. Uma falha nessa etapa mantém a tarefa concluída. [Contrato da Biblioteca](biblioteca.md#contrato)
+
 **Dados e regras.** `tasks` usa `id`, `title`, `status`, `scheduled_on`, `scheduled_time`, `priority`, `effort_level`, `version` e vínculos. A RPC `ritmo_task` valida título não vazio de até 160 caracteres, datas e horários, prioridade e esforço. Avulsa nasce com prioridade. Tarefa de projeto nasce sem data e sem prioridade, depois é refinada. Tarefa já agendada mantém uma data. Atrasada pode ser reagendada para hoje ou depois e vira P0, preservada em futuras edições. Qualquer tarefa aberta pode ser cancelada, e apenas tarefas de hoje ou amanhã podem ser concluídas pela interface. Na edição, esforço nulo/omitido preserva o valor e zero limpa o campo. [RPC vigente](../../supabase/migrations/20261228000000_ritmo_task_effort.sql)
 
 **Dependências e impactos.** Mutações usam versão esperada e o banco trata reenvios de criação, conclusão, cancelamento e movimento já aplicado. Edições impactam [pontuação](../BUSINESS_RULES.md#datas-e-pontuação), [agenda](agenda-pontuacao.md) e [estado do projeto](projetos.md). O fluxo de exclusão de concluídas está no [relatório por categoria](relatorio-categorias.md).

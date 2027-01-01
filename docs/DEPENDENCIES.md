@@ -5,10 +5,12 @@ Versões declaradas em [package.json](../package.json) e resolvidas em [package-
 | Dependência | Uso |
 | --- | --- |
 | Next.js 16, React/React DOM 19 | App Router, Route Handlers e interface |
-| `@supabase/supabase-js` 2 | Sessão do navegador, consulta e RPC via PostgREST e encaminhamento do token do importador |
+| `@supabase/supabase-js` 2 | Sessão do navegador, capas no Storage, consulta e RPC via PostgREST e encaminhamento do token do importador |
 | TypeScript e `@types/*` | Tipos do app e das dependências de plataforma |
 | `@electric-sql/pglite` e `node:test` | Banco embarcado de teste e execução da suíte |
 | GitHub Actions, Gitleaks e Vercel CLI | Checagens, deploy e validação de saúde |
+
+A [Biblioteca](features/biblioteca.md) pode consultar `openlibrary.org` por ISBN e usar imagens de `covers.openlibrary.org`. O cadastro manual funciona sem esses serviços.
 
 ## Configuração
 

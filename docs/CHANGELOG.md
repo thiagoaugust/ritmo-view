@@ -4,6 +4,8 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- Biblioteca com anotações e exportação Markdown por leitura, consulta por ISBN, capas privadas, sessões após concluir tarefas e conquistas anuais em Marcos e feitos.
+
 - Biblioteca pessoal no menu, com cadastro de obras e ciclos, estante, histórico anual, releituras e trajetória por ano, década, categoria, autoria ou avaliação.
 - Sessões de leitura em páginas ou áudio, metas anuais, visão geral, indicadores de progresso e comparação entre anos na Biblioteca.
 

@@ -9,6 +9,7 @@ import { groupCategoryReport, type ReportTask } from "../category-report.mjs";
 import type { ProjectMilestone } from "../project-progress";
 import { effortMinutes, formatEffort } from "../task-effort.mjs";
 import { AppearanceControls } from "./appearance-controls";
+import { ReadingAchievements, TaskReading, type ReadingTask } from "./biblioteca/library-integrations";
 import { Habits } from "./habits";
 import { Icon, type IconName } from "./ui-icon";
 import { Modal } from "./modal";
@@ -703,6 +704,7 @@ function MilestoneSection({ start, end, today }: { start: string; end: string; t
         </button>
       </li>)}</ul> : <p className="empty">Nenhum marco ou feito neste ano.</p>}
     </>}
+    <ReadingAchievements year={Number(start.slice(0, 4))} />
     {selection && <MilestoneEditor record={selection === "new" ? null : selection} defaultDate={today <= end ? today : ""}
       today={today} close={() => setSelection(null)} saved={(message) => {
         setSelection(null);
@@ -808,6 +810,11 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const main = useRef<HTMLElement>(null);
   const mobileMenu = useRef<HTMLButtonElement>(null);
+  const [readingTask, setReadingTask] = useState<ReadingTask | null>(null);
+  const closeReading = useCallback((message?: string) => {
+    setReadingTask(null);
+    if (message) setNotice({ text: message });
+  }, []);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [agendaDate, setAgendaDate] = useState<string | null>(null);
@@ -993,7 +1000,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   const annual = view === "year";
   const taskView = !modulePage && !milestones && view !== "habits" && view !== "projects" && view !== "categories" && view !== "reports";
   const catalogPanel = panel === "project" || panel === "category" || panel === "milestone" ? panel : null;
-  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel && !focusTaskId);
+  const canCreate = Boolean(data && ((taskView && !annual) || quickProjectId) && !busy && !editor && !taskToMove && !cancel && !deleteCompletedTask && !panel && !focusTaskId && !readingTask);
   const quickAdd = view === "inbox" || view === "today" || Boolean(quickProjectId);
 
   async function addTask(event: FormEvent<HTMLFormElement>, milestoneId?: string) {
@@ -1133,6 +1140,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
   async function completeTask(task: Task) {
     if (await mutate({ action: "complete", task_id: task.id, expected_version: task.version })) {
       setFocusTaskId(null);
+      setReadingTask({ id: task.id, title: task.title, completed: true });
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
       });
@@ -1182,6 +1190,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
           {canChange && task.status !== "canceled" && <ActionMenu label={`Ações de ${task.title}`} disabled={busy}>
             {open ? <>
               <button type="button" disabled={busy} onClick={() => openEditor({ mode: overdue ? "reschedule" : "edit", task })}>{action}</button>
+              <button type="button" disabled={busy} onClick={() => setReadingTask({ id: task.id, title: task.title, completed: false })}>Vincular livro</button>
               {view === "today" && date === today && <button type="button" disabled={busy} onClick={() => openFocus(task)}>Entrar no foco</button>}
               {!task.project_id && categories.length > 0 && <button type="button" disabled={busy}
                 onClick={() => openEditor({ mode: "categorize", task })}>Alterar categoria</button>}
@@ -1444,6 +1453,7 @@ function Workspace({ email, userId, children }: { email: string; userId: string;
         </>}
       </main>}
       </div>
+      {readingTask && <TaskReading task={readingTask} close={closeReading} />}
       {focusTaskId && <Modal title="Modo foco" busy={busy} close={() => { setError(""); setFocusTaskId(null); }}>
         {focusedTask ? <div className="focus-task">
           <p className="next-task-title">{focusedTask.title}</p>

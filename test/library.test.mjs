@@ -4,8 +4,19 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { annualStats, completionLabel, completionOrder, completionYear, cycleProgress, goalProgress, groupReadings,
-  libraryTotals, positionOf, readingCounts, readingYear } from
+  libraryTotals, positionOf, readingCounts, readingMarkdown, readingYear } from
   "../app/(workspace)/biblioteca/library-model.ts";
+
+test("Markdown preserva acentos e referências apenas da leitura escolhida", () => {
+  const book = { title: "Memórias", authors: ["João"], tags: [] };
+  const cycle = { cycle_number: 2, status: "completed", completed_year: 2010, notes: "Releitura",
+    reflections: "Reflexão", page_refs: "p. 42–45" };
+  const md = readingMarkdown({ book, cycle });
+  for (const value of ["# Memórias", "João", "Leitura** · 2", "Conclusão** · 2010", "Releitura", "Reflexão", "p. 42–45"]) {
+    assert.ok(md.includes(value));
+  }
+  assert.doesNotMatch(md, /undefined|null|01\/01\/2010/);
+});
 
 async function libraryDb(t) {
   const db = new PGlite();

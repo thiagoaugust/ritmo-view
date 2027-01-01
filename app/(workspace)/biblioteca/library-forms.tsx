@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { firstDate, lastDate } from "../../agenda.mjs";
 import {
-  daysInYear, formats, goalLabels, positionOf, statuses, type BookFields, type CycleFields,
+  daysInYear, formats, noteKeys, noteLabels, type Cycle, goalLabels, positionOf, statuses, type BookFields, type CycleFields,
   type Goal, type GoalFields, type Reading, type SessionEntry, type Status, type Unit,
 } from "./library-model";
 
@@ -27,8 +27,57 @@ export function readCycle(data: FormData): CycleFields {
     status, started_on: text(data, "started_on"), completion_precision: precision,
     completed_on: precision === "day" ? text(data, "completed_on") : null,
     completed_year: precision === "year" ? number(data, "completed_year") : null,
+    ...Object.fromEntries(noteKeys.filter(key => data.has(key)).map(key => [key, text(data, key)])),
     position: number(data, "position"), rating: number(data, "rating"), notes: text(data, "notes"),
   };
+}
+
+function IsbnLookup() {
+  const [result, setResult] = useState<{ isbn: string; title: string; authors: string; cover: string }>();
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const isbnOf = (form: HTMLFormElement) => text(new FormData(form), "isbn")?.replace(/[\s-]/g, "");
+  async function search(form: HTMLFormElement) {
+    setResult(undefined);
+    const isbn = isbnOf(form);
+    if (!isbn || !/^(\d{9}[\dXx]|\d{13})$/.test(isbn)) return setMessage("Informe um ISBN de 10 ou 13 caracteres.");
+    setLoading(true);
+    setMessage("Buscando na Open Library…");
+    try {
+      const response = await fetch("https://openlibrary.org/search.json?isbn=" + isbn + "&fields=title,author_name,cover_i&limit=1",
+        { signal: AbortSignal.timeout(10000), referrerPolicy: "no-referrer" });
+      if (!response.ok) throw new Error();
+      const item = (await response.json()).docs[0];
+      if (!item) return setMessage("ISBN não encontrado.");
+      const authors = (item.author_name ?? []).slice(0, 30).join("\n");
+      if (typeof item.title !== "string" || !item.title.trim() || item.title.length > 240 || authors.length > 2000) throw new Error();
+      const cover = Number.isSafeInteger(item.cover_i) ? "https://covers.openlibrary.org/b/id/" + item.cover_i + "-L.jpg" : "";
+      setResult({ title: item.title, authors, isbn, cover });
+      setMessage("");
+    } catch {
+      setMessage("Consulta indisponível. Tente novamente ou preencha manualmente.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <div>
+    <button className="secondary" type="button" disabled={loading} onClick={e => void search(e.currentTarget.form!)}>
+      Buscar por ISBN na Open Library
+    </button>
+    <p role="status">{message}</p>
+    {result && <>
+      <p>ISBN {result.isbn} · {result.title} · {result.authors.replaceAll("\n", ", ")}</p>
+      {result.cover && <a href={result.cover} target="_blank" rel="noreferrer">Ver capa sugerida</a>}
+      <button type="button" className="text-button" onClick={e => {
+        const form = e.currentTarget.form!;
+        if (isbnOf(form) !== result.isbn) return setMessage("O ISBN mudou. Repita a busca.");
+        for (const [name, value] of Object.entries({ title: result.title, authors: result.authors, cover_url: result.cover })) {
+          if (value) (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value = value;
+        }
+        setResult(undefined);
+      }}>Aplicar dados sugeridos</button>
+    </>}
+  </div>;
 }
 
 export function BookForm({ book }: { book?: BookFields }) {
@@ -48,6 +97,7 @@ export function BookForm({ book }: { book?: BookFields }) {
         <label>Categoria<input name="category" maxLength={120} defaultValue={book?.category ?? ""} /></label>
         <label>Idioma<input name="language" maxLength={80} defaultValue={book?.language ?? ""} /></label>
       </div>
+      <IsbnLookup />
       <label>Tags (uma por linha)<textarea name="tags" rows={2} maxLength={1000} defaultValue={book?.tags.join("\n")} /></label>
       <label>Formato<select name="format" defaultValue={book?.format ?? ""}>
         <option value="">Sem informação</option>
@@ -66,7 +116,7 @@ export function PositionField({ current }: { current?: number | null }) {
 }
 
 export function CycleForm({ cycle, target, today, historical, audio }: {
-  cycle?: CycleFields; target?: Status; today: string; historical?: boolean; audio?: boolean;
+  cycle?: Cycle; target?: Status; today: string; historical?: boolean; audio?: boolean;
 }) {
   const initial = target ?? cycle?.status ?? "";
   const [status, setStatus] = useState<Status | "">(initial);
@@ -110,6 +160,9 @@ export function CycleForm({ cycle, target, today, historical, audio }: {
           {[1, 2, 3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating} {rating === 1 ? "estrela" : "estrelas"}</option>)}
         </select></label>
       </div>
+      {cycle && noteKeys.map(key => <label key={key}>{noteLabels[key]}
+        <textarea name={key} rows={3} maxLength={4000} defaultValue={cycle[key] ?? ""} />
+      </label>)}
       <label>Anotações<textarea name="notes" rows={3} maxLength={4000} defaultValue={cycle?.notes ?? ""} /></label>
     </details>
   </>;

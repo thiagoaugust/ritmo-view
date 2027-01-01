@@ -15,6 +15,8 @@
 
 ## Biblioteca
 
+- Uma tarefa vinculada concluída admite uma sessão opcional. Só a sessão fornece minutos de leitura. Pontos e esforço estimado seguem as regras da tarefa. Marcos e feitos deriva uma conquista por ciclo concluído com ano conhecido, sem alterar os registros manuais.
+
 - A estante usa o último ciclo criado de cada obra. Releitura cria outro ciclo, com posição, avaliação e anotações próprias.
 - O histórico usa o ano da conclusão, inclusive para uma leitura iniciada no ano anterior. Conclusão com apenas o ano integra aquele período. Conclusão sem ano aparece na trajetória e no acumulado.
 - A meta de livros conta o UUID distinto da obra dentro do ano. Leituras concluídas e páginas das obras concluídas usam cada ciclo com status `completed`. O total de páginas das obras usa o número de páginas do catálogo por conclusão. A média mensal é o total de conclusões dividido por 12. Conclusões com apenas ano entram nessa média e ficam sem mês no detalhamento.

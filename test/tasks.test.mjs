@@ -61,6 +61,8 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
   await db.exec(await readFile(new URL("../supabase/migrations/20261229000000_ritmo_task_scoring.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20270101000000_ritmo_library.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20270101000001_ritmo_library_sessions.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("./storage.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20270101000002_ritmo_library_integrations.sql", import.meta.url), "utf8"));
 
   await t.test("mantém a ordem das prioridades mesmo com esforço máximo e antecipação", async () => {
     const { rows } = await db.query(`
@@ -1482,5 +1484,68 @@ test("tarefas e pontuação ficam consistentes e isoladas por conta", async (t) 
     await actAs(other);
     assert.equal(await recover(), undefined);
     await actAs(owner);
+  });
+
+  await t.test("Biblioteca isola capas, preserva tarefas e registra uma sessão por conclusão", async () => {
+    const reader = randomUUID();
+    await db.exec("reset role");
+    await db.query("insert into auth.users values ($1)", [reader]);
+    await db.exec("set role authenticated");
+    await actAs(reader);
+    const book = randomUUID(), cycle = randomUUID(), task = randomUUID();
+    await db.query("select ritmo_add_library_cycle($1,$2,$3,$4)", [book, cycle,
+      { status: "completed", completed_year: 2010, completion_precision: "year", notes: "Memória" }, { title: "Ilha" }]);
+    await db.query("update library_cycles set page_refs='p. 10', summary='Ação' where id=$1", [cycle]);
+    assert.deepEqual((await db.query("select year, completed_on from library_achievements where id=$1", [cycle])).rows,
+      [{ year: 2010, completed_on: null }]);
+    await db.query("select ritmo_add_library_cycle($1,$2,$3,$4)", [randomUUID(), randomUUID(),
+      { status: "completed", completion_precision: "unknown" }, { title: "Sem ano" }]);
+    assert.equal((await db.query("select * from library_achievements")).rows.length, 1);
+    const path = reader + "/" + book;
+    const upload = () => db.query("insert into storage.objects(bucket_id,name) values ('library-covers',$1)", [path]);
+    const replace = () => db.query("update storage.objects set updated_at=now() where name=$1 returning id", [path]);
+    const remove = () => db.query("delete from storage.objects where name=$1 returning id", [path]);
+    const erase = () => db.query("delete from library_books where id=$1 returning id", [book]);
+    await upload();
+    assert.equal((await erase()).rows.length, 0);
+    await db.query("select ritmo_task('create',$1,task_title=>'Ler',task_priority=>2,task_date=>$2,task_effort_level=>3)", [task, today]);
+    const link = () => db.query("insert into library_task_links(task_id,book_id) values ($1,$2)", [task, book]);
+    await actAs(other);
+    await assert.rejects(link(), { code: "42501" });
+    await actAs(reader);
+    await link();
+    await db.query("delete from library_task_links where task_id=$1", [task]);
+    await link();
+    const session = () => db.query("select ritmo_task_reading($1,$2,$3,2,$4)", [task, book, cycle,
+      { read_on: today, unit: "pages", start_position: 0, end_position: 10, duration_minutes: 15 }]);
+    await assert.rejects(session(), { code: "P0002" });
+    await write("complete", task, 1);
+    const scores = (await read()).scores;
+    assert.equal((await db.query("select effort_level from tasks where id=$1", [task])).rows[0].effort_level, 3);
+    await actAs(other);
+    assert.equal((await db.query("select * from library_covers")).rows.length, 0);
+    assert.equal((await db.query("select * from library_task_links")).rows.length, 0);
+    assert.equal((await db.query("select * from library_achievements")).rows.length, 0);
+    await assert.rejects(upload(), { code: "42501" });
+    assert.equal((await replace()).rows.length, 0);
+    assert.equal((await remove()).rows.length, 0);
+    await assert.rejects(session(), { code: "P0002" });
+    await actAs(reader);
+    assert.equal((await replace()).rows.length, 1);
+    assert.equal((await remove()).rows.length, 1);
+    await session();
+    await session();
+    assert.deepEqual((await db.query("select duration_minutes from library_sessions where task_id=$1", [task])).rows, [{ duration_minutes: 15 }]);
+    assert.deepEqual((await read()).scores, scores);
+    const second = randomUUID();
+    await write("create", second, null, "Revisar", 2, today);
+    await db.query("insert into library_task_links(task_id,book_id) values ($1,$2)", [second, book]);
+    await write("complete", second, 1);
+    await db.query("select ritmo_delete_completed_task($1)", [task]);
+    assert.deepEqual((await db.query("select task_id, duration_minutes from library_sessions where id=$1", [task])).rows,
+      [{ task_id: null, duration_minutes: 15 }]);
+    assert.equal((await erase()).rows.length, 1);
+    assert.deepEqual((await db.query("select status from tasks where id=$1", [second])).rows, [{ status: "completed" }]);
+    assert.equal((await db.query("select * from library_task_links")).rows.length, 0);
   });
 });
