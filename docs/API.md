@@ -55,6 +55,7 @@ O SDK usa a chave publicável e a sessão do usuário. As operações de escrita
 | `ritmo_save_training_assessment`, `ritmo_training_context` | Versionar recuperação e entrevistas, registrar decisões e consultar contexto esportivo por intervalo | [Avaliações](../supabase/migrations/20261228000006_ritmo_training_assessments.sql) |
 | `ritmo_training_context` com `metrics_week` | Consultar evolução semanal integrada e resultados por modalidade | [Evolução](../supabase/migrations/20261228000007_ritmo_training_metrics.sql) |
 | `ritmo_add_library_cycle(book_id, cycle_id, cycle, book?, previous_cycle_id?)` | Cadastrar obra com primeiro ciclo ou iniciar releitura | [Sessões e metas da Biblioteca](../supabase/migrations/20270101000001_ritmo_library_sessions.sql) |
+| `ritmo_task_reading(source_task, book_id, cycle_id, expected_version, entry)` | Registrar uma sessão por tarefa concluída e vinculada | [Integrações da Biblioteca](../supabase/migrations/20270101000002_ritmo_library_integrations.sql) |
 | `ritmo_add_library_session(book_id, cycle_id, session_id, expected_version, entry)` | Registrar sessão e atualizar a posição do ciclo em uma transação | [Sessões e metas da Biblioteca](../supabase/migrations/20270101000001_ritmo_library_sessions.sql) |
 
 Consultas diretas usam `score_events` no relatório de período e `tasks` no relatório por categoria. A interface grava detalhes em `milestones` e cria hábitos em `habits` diretamente pelo SDK, sob RLS.
@@ -63,7 +64,7 @@ Consultas diretas usam `score_events` no relatório de período e `tasks` no rel
 
 `ritmo_task_reading(source_task, book_id, cycle_id, expected_version, entry)` recebe a mesma entrada de `ritmo_add_library_session`. Requer tarefa concluída vinculada à obra da conta. Retorna o UUID da tarefa como identificador estável da sessão. O menu grava `task_id` e `book_id` em `library_task_links` enquanto a tarefa está aberta. [Migração](../supabase/migrations/20270101000002_ritmo_library_integrations.sql)
 
-A RPC recebe UUIDs gerados pelo cliente e retorna o UUID do ciclo. Para cadastro, envie o objeto `book` com `title` e os metadados opcionais, além de `cycle` com `status` e os campos da leitura. Para releitura, envie `previous_cycle_id` do último ciclo concluído ou abandonado e omita `book`. Reenvie os mesmos UUIDs em caso de falha de transporte. Um ciclo já criado para a mesma obra é devolvido sem reaplicar o pedido.
+`ritmo_add_library_cycle` recebe UUIDs gerados pelo cliente e retorna o UUID do ciclo. Para cadastro, envie o objeto `book` com `title` e os metadados opcionais, além de `cycle` com `status` e os campos da leitura. Para releitura, envie `previous_cycle_id` do último ciclo concluído ou abandonado e omita `book`. Reenvie os mesmos UUIDs em caso de falha de transporte. Um ciclo já criado para a mesma obra é devolvido sem reaplicar o pedido.
 
 O SDK lê `library_books`, `library_cycles`, `library_sessions` e `library_goals` sob RLS. Edição, arquivamento e exclusão da obra usam filtro por `id` e `version`. A edição e o avanço rápido do ciclo usam o mesmo filtro em `library_cycles`. O cadastro da obra também aceita `book.audio_minutes` como duração total em minutos. Um resultado vazio em uma edição sinaliza registro indisponível ou versão desatualizada.
 

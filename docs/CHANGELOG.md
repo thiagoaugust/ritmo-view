@@ -4,6 +4,7 @@ A versão declarada é `1.0.1`. Os itens anteriores à documentação seguem os 
 
 ## Em desenvolvimento
 
+- [Aceite integrado da Biblioteca](PLANO-BIBLIOTECA.md#aceite-integrado-da-fase-4) com duas contas no Supabase local, incluindo isolamento de capas, vínculos e reenvio de sessões.
 - Biblioteca com anotações e exportação Markdown por leitura, consulta por ISBN, capas privadas, sessões após concluir tarefas e conquistas anuais em Marcos e feitos.
 
 - Biblioteca pessoal no menu, com cadastro de obras e ciclos, estante, histórico anual, releituras e trajetória por ano, década, categoria, autoria ou avaliação.
